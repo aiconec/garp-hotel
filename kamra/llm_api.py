@@ -198,7 +198,7 @@ class ChatCompletions(Chat):
 		try:
 			msg = resp.json()["choices"][0]["message"]
 		except (KeyError, IndexError, ValueError, TypeError):
-			raise ProviderError("The AI provider sent an answer Kamra can't read.")
+			raise ProviderError("The AI provider sent an answer BizConnect.id Hotel can't read.")
 		# appended whole: Gemini 3 keeps its thought signatures on tool_calls
 		self.convo.append(msg)
 		calls = [Call(c.get("id"), (c.get("function") or {}).get("name"),
@@ -266,7 +266,7 @@ class Responses(Chat):
 			data = resp.json()
 			output = data["output"]
 		except (KeyError, ValueError, TypeError):
-			raise ProviderError("The AI provider sent an answer Kamra can't read.")
+			raise ProviderError("The AI provider sent an answer BizConnect.id Hotel can't read.")
 		self.items.extend(output)
 		text, calls, refused = [], [], False
 		for item in output:
