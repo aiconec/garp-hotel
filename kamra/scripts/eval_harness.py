@@ -2495,6 +2495,92 @@ def t44():
 	assert loc["currency_symbol"] == "Rp" and loc["locale"] == "id-ID", loc
 
 
+@check("Indonesia pack: Xendit/Midtrans links settle once, APOA register, PB1 recap")
+def t44b():
+	import json
+
+	from frappe.utils import add_days, nowdate
+
+	from kamra import api, localization as loc, payments
+	from kamra.folio import open_folio
+	from kamra.localization.indonesia import midtrans, xendit
+
+	P4 = "EVAL Bali Hotel"  # created by t44
+	pack = loc.pack_for(P4)
+	got = loc.integrations(pack)
+	assert got["payment_gateways"] == ["Xendit", "Midtrans"], got
+	assert got["tax_return"] and got["guest_report"], got
+
+	rt = frappe.db.get_value("Room Type", {"property": P4, "room_type_code": "VIL"})
+	if not frappe.db.exists("Room", {"property": P4}):
+		frappe.get_doc({"doctype": "Room", "property": P4, "room_number": "101",
+		                "room_type": rt}).insert(ignore_permissions=True)
+	room = frappe.db.get_value("Room", {"property": P4})
+	b = api.create_booking(P4, rt, nowdate(), add_days(nowdate(), 1),
+	                       "EVAL Foreign Guest", phone="+61400000001")
+	res = frappe.get_doc("Reservation", b["reservation"])
+	frappe.db.set_value("Guest", res.guest, {"nationality": "Australian",
+	                                         "id_type": "Passport",
+	                                         "id_number": "PA1234567"})
+	frappe.db.set_value("Reservation", res.name, {
+		"status": "Checked In", "room": room,
+		"actual_check_in": frappe.utils.now_datetime()})
+	res.reload()
+	folio = frappe.get_doc("Folio", open_folio(res))
+	folio.append("charges", {"posting_date": nowdate(), "charge_type": "Room",
+	                         "description": "Villa", "qty": 1, "rate": 1000000,
+	                         "amount": 1000000, "gst_rate": 10})
+	folio.save(ignore_permissions=True)
+
+	# APOA: the foreign guest is on today's register, DOB and gender missing
+	rows = loc.guest_report_rows(pack, P4, nowdate(), nowdate())
+	mine = [r for r in rows if r["reservation"] == res.name]
+	assert mine and mine[0]["id_number"] == "PA1234567", rows
+	assert "date of birth" in mine[0]["missing"], mine
+
+	# PB1 recap: today's room revenue and its 10% PB1
+	pb1 = {r["date"]: r for r in loc.tax_return_rows(pack, P4, nowdate(), nowdate())}
+	assert pb1[nowdate()]["pb1"] >= 100000, pb1
+
+	# Midtrans: a signed settlement posts once; a replay posts nothing
+	name = frappe.db.get_value("Payment Gateway Settings", {"property": P4})
+	gw = frappe.get_doc("Payment Gateway Settings", name) if name \
+		else frappe.new_doc("Payment Gateway Settings")
+	gw.update({"property": P4, "gateway": "Midtrans", "enabled": 1,
+	           "test_mode": 1, "key_secret": "SB-Mid-server-eval"})
+	gw.save(ignore_permissions=True)
+	order = midtrans.order_id_for(folio.name)
+	note = {"order_id": order, "status_code": "200", "gross_amount": "500000.00",
+	        "transaction_status": "settlement", "fraud_status": "accept"}
+	note["signature_key"] = midtrans.signature(order, "200", "500000.00",
+	                                           "SB-Mid-server-eval")
+	body = json.dumps(note).encode()
+	assert payments.handle_webhook("Midtrans", body, {})["posted"] is True
+	assert payments.handle_webhook("Midtrans", body, {})["posted"] is False
+	forged = dict(note, signature_key="0" * 128)
+	try:
+		payments.handle_webhook("Midtrans", json.dumps(forged).encode(), {})
+		raise AssertionError("forged Midtrans notification accepted")
+	except frappe.PermissionError:
+		frappe.clear_messages()
+
+	# Xendit: the callback token decides; a wrong one is refused
+	gw.update({"gateway": "Xendit", "webhook_secret": "eval-xnd-token",
+	           "key_secret": "xnd_development_eval"})
+	gw.save(ignore_permissions=True)
+	cb = json.dumps({"id": "inv_eval_1", "status": "PAID", "paid_amount": 250000,
+	                 "external_id": xendit.external_id_for(folio.name)}).encode()
+	try:
+		payments.handle_webhook("Xendit", cb, {"x-callback-token": "wrong"})
+		raise AssertionError("Xendit callback with a wrong token accepted")
+	except frappe.PermissionError:
+		frappe.clear_messages()
+	out = payments.handle_webhook("Xendit", cb, {"x-callback-token": "eval-xnd-token"})
+	assert out["posted"] is True, out
+	folio.reload()
+	assert sum(p.amount for p in folio.payments) == 750000, folio.payments
+
+
 @check("currency follows the pack: locale endpoint + public ui_locale")
 def t45():
 	from kamra.api import property_locale
@@ -2666,7 +2752,7 @@ def t47d():
 	# India (EVAL Hotel is created with country India).
 	# GARP Hotel doesn't offer Kamra Verify (a vendor-hosted service).
 	assert loc.integrations(loc.pack_for(P)) == {
-		"payment_gateways": ["Razorpay", "Cashfree"], "tax_return": True,
+		"payment_gateways": ["Razorpay", "Cashfree"], "tax_return": True, "guest_report": False,
 		"verify_tax_id": loc.VENDOR_VERIFY_OFFERED,
 		"verify_guest_id": loc.VENDOR_VERIFY_OFFERED}, loc.integrations(loc.pack_for(P))
 
@@ -2677,7 +2763,7 @@ def t47d():
 		                "currency": "SAR"}).insert(ignore_permissions=True)
 	saudi = loc.pack_for(SA)
 	assert loc.integrations(saudi) == {
-		"payment_gateways": [], "tax_return": False,
+		"payment_gateways": [], "tax_return": False, "guest_report": False,
 		"verify_tax_id": False, "verify_guest_id": False}, loc.integrations(saudi)
 
 	def refused(fn, exc=frappe.ValidationError):
@@ -4408,7 +4494,7 @@ def execute():
 		for fn in (t1, t2, t3, t3b, t3c, t3d, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13,
 		           t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24,
 		           t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35,
-		           t36, t37, t38, t39, t40, t41, t42, t43, t44, t45, t46, t47, t47b, t47c, t47d, t48, t49, t50, t51, t53,
+		           t36, t37, t38, t39, t40, t41, t42, t43, t44, t44b, t45, t46, t47, t47b, t47c, t47d, t48, t49, t50, t51, t53,
 		           t54, t55, t56, t57, t58, t59, t60, t61, t62, t63, t64,
 		           t65, t66, t67, t68, t69, t70,
 		           t71, t72, t73, t74, t75, t76, t81, t82, t82b, t82c, t83, t84, t85, t86, t87,

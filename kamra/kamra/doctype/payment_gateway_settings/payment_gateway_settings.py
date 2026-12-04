@@ -16,8 +16,9 @@ class PaymentGatewaySettings(Document):
 				.format(self.gateway, ", ".join(offered) or frappe._("none")))
 		# Razorpay confirmations are signature-checked with this secret;
 		# without it every webhook is refused and folios never get marked
-		# paid. Cashfree signs with the secret key instead.
-		if self.enabled and self.gateway == "Razorpay" and not self.webhook_secret:
+		# paid. Xendit checks its callback token the same way. Cashfree and
+		# Midtrans sign with the secret / server key instead.
+		if self.enabled and self.gateway in ("Razorpay", "Xendit") and not self.webhook_secret:
 			frappe.msgprint(
 				"Set the webhook secret (the same one entered on the gateway's "
 				"webhook): payment confirmations are rejected until it is.",

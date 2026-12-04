@@ -53,6 +53,7 @@ const PosDashboard = lazy(() => import("./screens/PosDashboard"))
 const Inventory = lazy(() => import("./screens/Inventory"))
 const QrMenu = lazy(() => import("./screens/QrMenu"))
 const AccountingExport = lazy(() => import("./screens/AccountingExport"))
+const Compliance = lazy(() => import("./screens/Compliance"))
 const TapeChart = lazy(() => import("./screens/TapeChart"))
 const Tickets = lazy(() => import("./screens/Tickets"))
 const Laundry = lazy(() => import("./screens/Laundry"))
@@ -345,6 +346,7 @@ export default function App() {
           <Route path="menu-items" element={<MenuItems />} />
           <Route path="outlets" element={<ResourceScreen config={outletsConfig} />} />
           <Route path="accounting-export" element={<AccountingExport />} />
+          <Route path="compliance" element={<Compliance />} />
           <Route path="tickets" element={<Tickets />} />
           <Route path="laundry" element={<Laundry />} />
           <Route path="housekeeping-board" element={<HousekeepingBoard />} />

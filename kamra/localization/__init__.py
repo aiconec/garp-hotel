@@ -22,6 +22,7 @@ Optional country integrations - absent means "not offered in this country",
 and the accessors refuse rather than fall back to another country's:
   PAYMENT_GATEWAYS = [...]; payment_provider(gateway) -> module
   tax_return_rows(property, from_date, to_date) -> list[dict]
+  guest_report_rows(property, from_date, to_date) -> list[dict]
   verify_tax_id(property, tax_id, business_name) -> dict
   verify_guest_id(property, guest, id_type, consent) -> dict
 """
@@ -287,6 +288,14 @@ def tax_return_rows(pack, property: str | None, from_date: str, to_date: str):
 	return fn(property, from_date, to_date)
 
 
+def guest_report_rows(pack, property: str, from_date: str, to_date: str):
+	"""The statutory foreign-guest register (Indonesia: APOA)."""
+	fn = getattr(pack, "guest_report_rows", None)
+	if not fn:
+		_not_offered(frappe._("The foreign-guest register"))
+	return fn(property, from_date, to_date)
+
+
 # GARP Hotel: the India pack's Verify checks run on Kamra's own hosted hub
 # (Kamra Connect, a paid vendor service). GARP builds don't offer it.
 VENDOR_VERIFY_OFFERED = False
@@ -313,6 +322,7 @@ def integrations(pack) -> dict:
 	return {
 		"payment_gateways": payment_gateways(pack),
 		"tax_return": bool(getattr(pack, "tax_return_rows", None)),
+		"guest_report": bool(getattr(pack, "guest_report_rows", None)),
 		"verify_tax_id": VENDOR_VERIFY_OFFERED and bool(getattr(pack, "verify_tax_id", None)),
 		"verify_guest_id": VENDOR_VERIFY_OFFERED and bool(getattr(pack, "verify_guest_id", None)),
 	}

@@ -1,7 +1,8 @@
 """Payment Links for folio settlement.
 
 Lightweight by design: one REST call out, one webhook in. Which gateways a
-property may use is its country pack's call (India: Razorpay, Cashfree);
+property may use is its country pack's call (India: Razorpay, Cashfree;
+Indonesia: Xendit, Midtrans);
 this module decides what a link is for and posts the money, and never
 speaks a gateway's API itself.
 """
@@ -143,6 +144,21 @@ def razorpay_webhook():
 def cashfree_webhook():
 	"""Cashfree posts here for every link (set per link as notify_url)."""
 	return _webhook("Cashfree")
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def xendit_webhook():
+	"""Xendit calls this when an invoice is paid. Set it as the "Invoices
+	paid" webhook URL in the Xendit dashboard; the callback token there goes
+	in the property's Webhook secret."""
+	return _webhook("Xendit")
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def midtrans_webhook():
+	"""Midtrans posts here for every Snap transaction (set per transaction
+	with X-Override-Notification), signed with the property's server key."""
+	return _webhook("Midtrans")
 
 
 @frappe.whitelist()

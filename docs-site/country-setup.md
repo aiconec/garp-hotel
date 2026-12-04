@@ -44,7 +44,8 @@ buttons are hidden and the API refuses the call.
 | --- | --- | --- | --- | --- |
 | India | Razorpay, Cashfree | GSTR-1 (`gstr1_rows`) | Kamra Verify: GSTIN lookup, reading Aadhaar / Passport / Driving License / Voter ID | Form C for foreign nationals (named in the privacy notice) |
 | Saudi Arabia | — | — | — | ZATCA e-invoicing (below); Shomoos guest registration (named in the privacy notice) |
-| Indonesia, Malaysia, Thailand, UAE, Other | — | — | — | — |
+| Indonesia | Xendit, Midtrans | PB1 / PBJT recap for the SPTPD | — | APOA foreign-guest register (below) |
+| Malaysia, Thailand, UAE, Other | — | — | — | — |
 
 ### India: payment links
 
@@ -76,6 +77,42 @@ link posts to the bill once, however often the gateway retries.
 
 Each successful check is charged to the Kamra Connect wallet. A failed check
 costs nothing.
+
+### Indonesia: payment links
+
+*Settings → Payments*. Pick **Xendit** or **Midtrans** and enter the keys
+from the property's own account. The guest pays by QRIS, virtual account,
+e-wallet or card, whichever the account has switched on.
+
+- **Xendit**: put the secret API key in *Key secret*. In Xendit, open
+  *Settings → Webhooks*, set **Invoices paid** to
+  `https://<your-site>/api/method/kamra.payments.xendit_webhook`, and copy
+  the verification token into *Webhook secret*. A callback without that
+  token is refused.
+- **Midtrans**: put the server key in *Key secret* (a key starting `SB-`
+  uses the sandbox). Nothing to set up in Midtrans: every payment reports
+  back to `https://<your-site>/api/method/kamra.payments.midtrans_webhook`,
+  and each notification's SHA512 signature is checked against the server key.
+  Only a settled payment counts.
+
+### Indonesia: APOA and the PB1 recap
+
+*Compliance* (shown for Indonesian properties):
+
+- **Foreign guests (APOA)**: every foreign guest who checked in over the
+  dates, with passport or KITAS details, room, the 24-hour reporting
+  deadline (UU 6/2011 art. 72) and any detail still missing. Download the
+  CSV and enter it in APOA. Fill in the missing details on the guest profile
+  first. Only the guest named on the booking is listed; report companions
+  yourself.
+- **PB1 recap**: room, F&B and other revenue for each day, the part that
+  carried PB1, and the PB1, from posted bill lines. It is the worksheet
+  for the monthly SPTPD on your Bapenda's own form or portal. Restaurant
+  bills paid outside a guest bill are not included.
+
+**Service charge (++ rates)**: to add a 10% service charge to room nights
+with PB1 on top, set the room levy below to *Service charge*, 10%, with tax
+applied.
 
 ## Room levy (municipality fee, city tax)
 
