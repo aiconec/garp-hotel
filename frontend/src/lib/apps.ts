@@ -234,6 +234,7 @@ export const APPS: AppDef[] = [
       { to: "/ledgers", label: "Ledgers", icon: BookOpen, group: "Books" },
       { to: "/reports", label: "Reports", icon: ChartLine, group: "Books" },
       { to: "/accounting-export", label: "Accounting Export", icon: FileSpreadsheet, group: "Books" },
+      { to: "/compliance", label: "Compliance", icon: ShieldCheck, group: "Books" },
     ],
     extraPrefixes: ["/billing/", "/cashier/", "/ledgers", "/folio-history"],
   },

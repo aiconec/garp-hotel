@@ -6,6 +6,9 @@ seam: adapters ship for **Channex.io** (usable today, self-serve),
 **STAAH** and **AioSell** (ready; they activate with the credentials
 those companies issue to connectivity partners).
 
+For Indonesian hotels, Channex connects **Traveloka** and **tiket.com**
+as well as Booking.com and Agoda.
+
 ## Recommended: Channex.io, bring your own account
 
 [Channex.io](https://channex.io) is API-first channel-manager

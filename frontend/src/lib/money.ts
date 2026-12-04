@@ -24,13 +24,15 @@ interface Locale {
    *  "all": the country's register covers every guest. */
   minor_ids: "foreign" | "all"
   /** Country integrations this property has - India: Razorpay/Cashfree,
-   *  GSTR-1, Kamra Verify. Off until the pack resolves. */
+   *  GSTR-1, Kamra Verify; Indonesia: Xendit/Midtrans, PB1 recap, APOA. Off until the pack resolves. */
   integrations: Integrations
 }
 
 export interface Integrations {
   payment_gateways: string[]
   tax_return: boolean
+  /** A statutory foreign-guest register (Indonesia: APOA). */
+  guest_report: boolean
   verify_tax_id: boolean
   verify_guest_id: boolean
 }
@@ -51,6 +53,7 @@ let cache: Locale = {
   integrations: {
     payment_gateways: [],
     tax_return: false,
+    guest_report: false,
     verify_tax_id: false,
     verify_guest_id: false,
   },

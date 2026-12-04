@@ -2075,6 +2075,40 @@ def gstr1_rows(from_date: str, to_date: str, property: str | None = None):
 	                           from_date, to_date)
 
 
+MAX_REGISTER_DAYS = 92  # a quarter: the longest period a return covers
+
+
+def _register_range(from_date: str, to_date: str) -> tuple[str, str]:
+	"""Validated (from, to) for a statutory register; bounded so one call
+	can't scan years of folios."""
+	start, end = getdate(from_date), getdate(to_date)
+	if end < start:
+		frappe.throw(_("The end date is before the start date."))
+	if (end - start).days > MAX_REGISTER_DAYS:
+		frappe.throw(_("Pick at most {0} days at a time.").format(MAX_REGISTER_DAYS))
+	return str(start), str(end)
+
+
+@frappe.whitelist()
+@require_roles("Finance")
+def tax_return(property: str, from_date: str, to_date: str):
+	"""The property's tax-return worksheet, in its own country's form
+	(Indonesia: the PB1 recap behind the monthly SPTPD)."""
+	from kamra import localization as loc
+	start, end = _register_range(from_date, to_date)
+	return loc.tax_return_rows(loc.pack_for(property), property, start, end)
+
+
+@frappe.whitelist()
+@require_roles("Front Desk", "Finance")
+def foreign_guest_register(property: str, from_date: str, to_date: str):
+	"""Foreign guests who checked in over the dates, as the immigration
+	report wants them (Indonesia: APOA, within 24 hours of arrival)."""
+	from kamra import localization as loc
+	start, end = _register_range(from_date, to_date)
+	return loc.guest_report_rows(loc.pack_for(property), property, start, end)
+
+
 @frappe.whitelist()
 @require_roles("Front Desk", "Hotel Agent")
 def guests_with_stats(search: str | None = None):

@@ -526,14 +526,19 @@ function gatewaySpecs(gateways: string[]): Spec[] {
     {
       field: "key_id",
       label: "Key ID / App ID",
-      hint: "Razorpay: Account & Settings → API Keys. Cashfree: Developers → API Keys (App ID)",
+      hint: "Razorpay: Account & Settings → API Keys. Cashfree: Developers → API Keys (App ID). Xendit and Midtrans: leave blank",
     },
-    { field: "key_secret", label: "Key secret / Secret key", type: "password" },
+    {
+      field: "key_secret",
+      label: "Key secret / Secret key",
+      type: "password",
+      hint: "Xendit: the secret API key. Midtrans: the server key",
+    },
     {
       field: "webhook_secret",
       label: "Webhook secret",
       type: "password",
-      hint: "Razorpay only: set the same secret on the Razorpay webhook. Cashfree signs with the secret key",
+      hint: "Razorpay: the same secret as on its webhook. Xendit: the webhook verification token. Cashfree and Midtrans sign with the secret key",
     },
   ]
 }
@@ -543,6 +548,9 @@ type GatewayInfo = {
   webhook_url: string
   signup_url: string
   needs_webhook: boolean
+  /** Gateway-specific setup line and signup pitch (Indonesian gateways). */
+  webhook_hint?: string
+  pitch?: string
 }
 
 /** Setup help under the Payments card: where the gateway should send
@@ -566,10 +574,15 @@ function GatewayHelp({ property, gateway, hasKeys }: {
           {t("No {gateway} account yet?", { gateway: info.gateway })}{" "}
           <a className="font-medium text-brand-700 underline" href={info.signup_url}
              target="_blank" rel="noopener">{t("Create one free")}</a>
-          {" "}{t("and take UPI, cards and netbanking for advances and bills.")}
+          {" "}{t(info.pitch ?? "and take UPI, cards and netbanking for advances and bills.")}
         </p>
       )}
-      {info.needs_webhook ? (
+      {info.webhook_hint ? (
+        <p>
+          {t(info.webhook_hint)}{" "}
+          <code className="select-all break-all rounded bg-white px-1 py-0.5 text-xs">{info.webhook_url}</code>
+        </p>
+      ) : info.needs_webhook ? (
         <p>
           {t("In Razorpay, add a webhook for the payment_link.paid event pointing to")}{" "}
           <code className="select-all break-all rounded bg-white px-1 py-0.5 text-xs">{info.webhook_url}</code>
