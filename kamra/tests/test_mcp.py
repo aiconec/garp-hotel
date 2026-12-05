@@ -39,8 +39,27 @@ class TestMCPFrameworkAuth(unittest.TestCase):
 		self.framework.monitor.get_trace_id.return_value = None
 		self.framework._dev_server = False
 		self.stack.enter_context(patch.object(mcp_http, "frappe", self.framework))
+		# BizConnect.id Hotel reads the switch through site_conf (hotel_ then
+		# kamra_ keys) and ships remote MCP off: these tests run a site that
+		# has turned it on, and still toggle kamra_mcp_disabled on the fake conf
+		self.framework.conf.hotel_mcp_enabled = 1
+		self.stack.enter_context(patch.object(mcp_http, "site_conf", self.fake_site_conf))
 		self.stack.enter_context(patch.object(mcp_http, "protected_resource_url",
 			return_value="https://hotel.example/mcp/.well-known/oauth-protected-resource"))
+
+	def fake_site_conf(self, name, default=None):
+		conf = self.framework.conf
+		value = conf.get(f"hotel_{name}")
+		if value is None:
+			value = conf.get(f"kamra_{name}")
+		return default if value is None else value
+
+	def test_mcp_is_off_unless_the_site_turns_it_on(self):
+		self.framework.conf.hotel_mcp_enabled = None
+		with patch.object(mcp_http, "lookup_access_token") as lookup:
+			mcp_http.authenticate()
+		lookup.assert_not_called()
+		self.framework.set_user.assert_not_called()
 
 	def validate_auth(self):
 		from frappe import auth
@@ -231,6 +250,11 @@ class TestRemoteMCP(IntegrationTestCase):
 		# AI access on, nothing blocked: the switches persist across tests
 		frappe.db.set_value("Property", PROPERTY, {
 			"mcp_enabled": 1, "mcp_read_only": 0, "mcp_blocked_tools": ""})
+		# BizConnect.id Hotel ships remote MCP off site-wide
+		# (mcp_http.mcp_disabled): these tests run a site that turned it on
+		conf = patch.dict(frappe.local.conf, {"hotel_mcp_enabled": 1})
+		conf.start()
+		self.addCleanup(conf.stop)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- test fixture restores admin after MCP OAuth tests

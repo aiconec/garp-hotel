@@ -26,6 +26,12 @@ class PublicBookingTestCase(IntegrationTestCase):
 			"voucher_code": "TENOFF", "discount_type": "Percent", "value": 10,
 			"min_nights": 1}).insert(ignore_permissions=True)
 		self.ci, self.co = add_days(nowdate(), 5), add_days(nowdate(), 7)
+		# BizConnect.id Hotel books a website stay only with a valid email
+		# (the booking code is sent there) and caps the bookings one phone or
+		# email may hold open on the site. book() commits, so every test books
+		# as its own guest: one test's bookings never count against another's
+		self.phone = f"+55119{int(frappe.generate_hash(length=10), 16) % 10**8:08d}"
+		self.email = f"guest.{frappe.generate_hash(length=8)}@example.com"
 		# the room abuse counter lives in the cache and would carry across tests
 		ip = getattr(frappe.local, "request_ip", None) or "127.0.0.1"
 		frappe.cache().delete_value(f"kamra:rate_limit:book_rooms:{ip}")
@@ -164,8 +170,8 @@ class PublicBookingTestCase(IntegrationTestCase):
 			check_in_date=self.ci,
 			check_out_date=self.co,
 			guest_name="Família Silva",
-			phone="+5511988887777",
-			email="silva@example.com",
+			phone=self.phone,
+			email=self.email,
 			rooms=[
 				{"room_type": self.room_type, "adults": 2, "children": 0},
 				{"room_type": self.room_type, "adults": 1, "children": 0},
@@ -195,9 +201,31 @@ class PublicBookingTestCase(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			book(
 				property=self.property, check_in_date=self.ci, check_out_date=self.co,
-				guest_name="Ten Plus", phone="+5511988887777",
+				guest_name="Ten Plus", phone=self.phone, email=self.email,
 				rooms=[{"room_type": self.room_type, "adults": 1}] * 11,
 			)
+
+	def test_a_booking_without_a_valid_email_is_refused(self):
+		# BizConnect.id Hotel: the booking code is emailed, so no email, no booking
+		from kamra.public_api import book
+		for email in ("", "not-an-email", "guest@nowhere"):
+			with self.assertRaisesRegex(frappe.ValidationError, "valid email"):
+				book(property=self.property, room_type=self.room_type,
+				     check_in_date=self.ci, check_out_date=self.co, adults=1,
+				     guest_name="No Mail", phone=self.phone, email=email)
+		self.assertEqual(frappe.db.count("Reservation", {"property": self.property}), 0)
+
+	def test_an_unusable_code_gets_the_one_refusal(self):
+		# BizConnect.id Hotel F17: book() answers every code it can't use the
+		# same way, so the page can't be used to find a hotel's codes
+		from kamra.public_api import VOUCHER_REFUSED, book
+		with self.assertRaises(frappe.ValidationError) as refused:
+			book(property=self.property, room_type=self.room_type,
+			     check_in_date=self.ci, check_out_date=self.co, adults=1,
+			     guest_name="Bad Code", phone=self.phone, email=self.email,
+			     voucher_code="NOSUCHCODE")
+		self.assertEqual(str(refused.exception), VOUCHER_REFUSED)
+		self.assertEqual(frappe.db.count("Reservation", {"property": self.property}), 0)
 
 	def test_malformed_rooms_payload_rejected(self):
 		from kamra.public_api import book
@@ -207,7 +235,7 @@ class PublicBookingTestCase(IntegrationTestCase):
 			with self.assertRaises(frappe.ValidationError):
 				book(
 					property=self.property, check_in_date=self.ci, check_out_date=self.co,
-					guest_name="Bad Payload", phone="+5511988887777", rooms=bad,
+					guest_name="Bad Payload", phone=self.phone, email=self.email, rooms=bad,
 				)
 
 	def test_multi_room_atomic_rollback_on_partial_failure(self):
@@ -241,7 +269,7 @@ class PublicBookingTestCase(IntegrationTestCase):
 			with self.assertRaises(RuntimeError):
 				book(
 					property=self.property, check_in_date=self.ci, check_out_date=self.co,
-					guest_name="Fail Test", phone="+5511988887777",
+					guest_name="Fail Test", phone=self.phone, email=self.email,
 					rooms=[
 						{"room_type": self.room_type, "adults": 2, "children": 0},
 						{"room_type": self.room_type, "adults": 2, "children": 0},
@@ -269,7 +297,7 @@ class PublicBookingTestCase(IntegrationTestCase):
 		}).insert(ignore_permissions=True)
 		res = book(
 			property=self.property, check_in_date=self.ci, check_out_date=self.co,
-			guest_name="Voucher Guest", phone="+5511988887777", voucher_code="ONCEONLY",
+			guest_name="Voucher Guest", phone=self.phone, email=self.email, voucher_code="ONCEONLY",
 			rooms=[
 				{"room_type": self.room_type, "adults": 2, "children": 0},
 				{"room_type": self.room_type, "adults": 2, "children": 0},
@@ -290,7 +318,7 @@ class PublicBookingTestCase(IntegrationTestCase):
 		with self.assertRaises(Exception):
 			book(
 				property=self.property, check_in_date=self.ci, check_out_date=self.co,
-				guest_name="Second Guest", phone="+5511988887777", voucher_code="ONCEONLY",
+				guest_name="Second Guest", phone=self.phone, email=self.email, voucher_code="ONCEONLY",
 				room_type=self.room_type, adults=2, children=0,
 			)
 
@@ -317,7 +345,7 @@ class PublicBookingTestCase(IntegrationTestCase):
 
 		out = book(
 			property=self.property, check_in_date=self.ci, check_out_date=self.co,
-			guest_name="Ages Guest", phone="+5511988887777",
+			guest_name="Ages Guest", phone=self.phone, email=self.email,
 			rooms=[
 				{"room_type": self.room_type, "adults": 2, "children": 1, "child_ages": [3]},
 				{"room_type": self.room_type, "adults": 2, "children": 1, "child_ages": [9]},
@@ -340,7 +368,7 @@ class PublicBookingTestCase(IntegrationTestCase):
 		before_gb = frappe.db.count("Group Booking", {"property": self.property})
 		res1 = book(
 			property=self.property, check_in_date=self.ci, check_out_date=self.co,
-			guest_name="Idempotent Guest", phone="+5511988887777",
+			guest_name="Idempotent Guest", phone=self.phone, email=self.email,
 			idempotency_key="MULTI-IDEMP-TEST-123",
 			rooms=[
 				{"room_type": self.room_type, "adults": 2, "children": 0},
@@ -352,7 +380,7 @@ class PublicBookingTestCase(IntegrationTestCase):
 
 		res2 = book(
 			property=self.property, check_in_date=self.ci, check_out_date=self.co,
-			guest_name="Idempotent Guest", phone="+5511988887777",
+			guest_name="Idempotent Guest", phone=self.phone, email=self.email,
 			idempotency_key="MULTI-IDEMP-TEST-123",
 			rooms=[
 				{"room_type": self.room_type, "adults": 2, "children": 0},
@@ -387,7 +415,7 @@ class PublicBookingTestCase(IntegrationTestCase):
 		key = "MULTI-IDEMP-CONFIRM-HOLIDAY"
 		res1 = book(
 			property=self.property, check_in_date=self.ci, check_out_date=self.co,
-			guest_name="Confirm Guest", phone="+5511988887777",
+			guest_name="Confirm Guest", phone=self.phone, email=self.email,
 			idempotency_key=key,
 			rooms=[
 				{"room_type": self.room_type, "adults": 3, "children": 0},
@@ -400,7 +428,7 @@ class PublicBookingTestCase(IntegrationTestCase):
 
 		res2 = book(
 			property=self.property, check_in_date=self.ci, check_out_date=self.co,
-			guest_name="Confirm Guest", phone="+5511988887777",
+			guest_name="Confirm Guest", phone=self.phone, email=self.email,
 			idempotency_key=key,
 			rooms=[
 				{"room_type": self.room_type, "adults": 3, "children": 0},
@@ -445,7 +473,7 @@ class PublicBookingTestCase(IntegrationTestCase):
 		frappe.clear_document_cache("Property", self.property)
 		with self.assertRaises(frappe.ValidationError):
 			book(property=self.property, check_in_date=self.ci, check_out_date=self.co,
-			     guest_name="Closed Guest", phone="+5511988887777",
+			     guest_name="Closed Guest", phone=self.phone, email=self.email,
 			     rooms=[{"room_type": self.room_type, "adults": 1}] * 2)
 
 	def test_multi_room_key_does_not_replay_to_another_guest(self):
@@ -455,9 +483,10 @@ class PublicBookingTestCase(IntegrationTestCase):
 		stay = dict(property=self.property, check_in_date=self.ci, check_out_date=self.co,
 		            idempotency_key="MULTI-IDEMP-OTHER-GUEST",
 		            rooms=[{"room_type": self.room_type, "adults": 1}] * 2)
-		book(guest_name="First Guest", phone="+5511988887777", **stay)
+		book(guest_name="First Guest", phone=self.phone, email=self.email, **stay)
 		with self.assertRaises(frappe.ValidationError):
-			book(guest_name="Someone Else", phone="+5511900000000", **stay)
+			book(guest_name="Someone Else", phone="+5511900000000",
+			     email="someone.else@example.com", **stay)
 
 	def test_multi_room_quotes_pets_on_the_first_room_only(self):
 		frappe.db.set_value("Property", self.property,
@@ -480,10 +509,25 @@ class PublicBookingTestCase(IntegrationTestCase):
 	def _book_two(self, **kw):
 		from kamra.public_api import book
 		args = dict(property=self.property, check_in_date=self.ci, check_out_date=self.co,
-		            guest_name="Two Rooms", phone="+5511988887777",
+		            guest_name="Two Rooms", phone=self.phone, email=self.email,
 		            rooms=[{"room_type": self.room_type, "adults": 1}] * 2)
 		args.update(kw)
 		return book(**args)
+
+	def _book_two_and_confirm(self, **kw):
+		"""BizConnect.id Hotel holds a pay-at-hotel website booking until the
+		guest enters the code emailed to them (only a confirmed booking can be
+		cancelled at the desk): book, then confirm it the way the guest would."""
+		from unittest.mock import patch
+
+		from kamra.public_api import confirm_booking
+		with patch("kamra.public_api.secrets.randbelow", return_value=424242):
+			out = self._book_two(**kw)
+		self.assertTrue(out["verify"])
+		confirmed = getattr(confirm_booking, "__wrapped__", confirm_booking)(
+			out["verify_reservation"], "424242")
+		self.assertEqual(sorted(confirmed["reservations"]), sorted(out["reservations"]))
+		return out
 
 	def test_flat_voucher_split_adds_up(self):
 		from kamra.public_api import _split_flat_voucher
@@ -502,7 +546,7 @@ class PublicBookingTestCase(IntegrationTestCase):
 		quoted = [next(r for r in room if r["room_type"] == self.room_type)["plans"][0]
 		          for room in search["rooms"]]
 
-		out = self._book_two(voucher_code="FLAT101")
+		out = self._book_two_and_confirm(voucher_code="FLAT101")
 
 		rooms = [frappe.get_doc("Reservation", n) for n in out["reservations"]]
 		self.assertEqual(flt(sum(flt(r.discount_amount) for r in rooms), 2), 101)
@@ -520,7 +564,7 @@ class PublicBookingTestCase(IntegrationTestCase):
 		self._flat_voucher(max_uses=1)
 		args = dict(property=self.property, room_type=self.room_type,
 		            check_in_date=self.ci, check_out_date=self.co, adults=1,
-		            guest_name="One Room", phone="+5511988887777",
+		            guest_name="One Room", phone=self.phone, email=self.email,
 		            voucher_code="FLAT101",
 		            idempotency_key="ONE-" + frappe.generate_hash(length=10))
 		first, again = book(**args), book(**args)

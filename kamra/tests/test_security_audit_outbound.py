@@ -40,7 +40,19 @@ class OutboundTestCase(AuditTestCase):
 		# the private-address block is what these tests exercise
 		self._stack.enter_context(patch("kamra.webhooks._allow_private", return_value=False))
 
+	def test_connect_is_closed_to_everyone(self):
+		# BizConnect.id Hotel: Kamra Connect (the vendor's paid hub) is not
+		# offered, so not even IT can link a key or point the hub anywhere
+		before = frappe.db.get_single_value(client.SETTINGS, "hub_url")
+		with patch("kamra.webhooks.safe_post") as post:
+			with self.assertRaisesRegex(frappe.PermissionError, "Not available"):
+				client.link("ck_x", hub_url="https://hub.example")
+		post.assert_not_called()
+		self.assertEqual(frappe.db.get_single_value(client.SETTINGS, "hub_url"), before)
+
 	def test_only_it_can_repoint_the_connect_hub(self):
+		# the IT-only and public-host rules, on a build that offers Connect
+		self._stack.enter_context(patch("kamra.localization.VENDOR_VERIFY_OFFERED", True))
 		ensure_user(HOTEL_ADMIN, ["Hotel Admin"])
 		before = frappe.db.get_single_value(client.SETTINGS, "hub_url")
 		with patch("kamra.webhooks.safe_post") as post:

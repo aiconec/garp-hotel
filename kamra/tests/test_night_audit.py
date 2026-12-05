@@ -528,9 +528,18 @@ class BusinessDateTestCase(AuditTestCase):
 		self.assertEqual(bdm.ensure_business_date(PROP_A), d(-5))
 
 	def test_advance_rolls_one_day_from_the_given_date(self):
+		# BizConnect.id Hotel never rolls the business date back, so the open
+		# day starts before the closed one here (upstream starts it blank, i.e.
+		# today, and rolls back to the day after the given date)
+		frappe.db.set_value("Property", PROP_A, "business_date", d(-6))
 		self.assertEqual(bdm.advance_business_date(PROP_A, d(-5)), d(-4))
 		self.assertEqual(bdm.get_business_date(PROP_A), d(-4))
 		self.assertEqual(bdm.advance_business_date(PROP_A), d(-3))
+
+	def test_closing_a_past_day_never_rolls_the_business_date_back(self):
+		frappe.db.set_value("Property", PROP_A, "business_date", d(-3))
+		self.assertEqual(bdm.advance_business_date(PROP_A, d(-10)), d(-3))
+		self.assertEqual(bdm.get_business_date(PROP_A), d(-3))
 
 
 class NightlySchedulerTestCase(AuditTestCase):

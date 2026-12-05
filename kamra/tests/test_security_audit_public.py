@@ -48,7 +48,9 @@ class PublicBookingSecurityTestCase(AuditTestCase):
 
 	def test_negative_children_are_refused(self):
 		with self.assertRaises(frappe.ValidationError):
-			book(guest_name="UT Neg", phone="919800071002", children=-10, **self.stay())
+			# a valid email, so the refusal is the negative count, not the address
+			book(guest_name="UT Neg", phone="919800071002", email="ut.neg@example.invalid",
+			     children=-10, **self.stay())
 		with self.assertRaises(frappe.ValidationError):
 			public_api.search_stay(PROP, add_days(nowdate(), 30), add_days(nowdate(), 31),
 			                       adults=1, children=-10)
@@ -58,18 +60,25 @@ class PublicBookingSecurityTestCase(AuditTestCase):
 			frappe.db.set_value("Property", PROP, {"booking_engine_enabled": 1, "disabled": 0, **closed})
 			frappe.clear_document_cache("Property", PROP)
 			with self.assertRaises(frappe.ValidationError):
-				book(guest_name="UT Closed", phone="919800071003", **self.stay())
+				book(guest_name="UT Closed", phone="919800071003",
+				     email="ut.closed@example.invalid", **self.stay())
 			with self.assertRaises(frappe.ValidationError):
 				public_api.search_stay(PROP, add_days(nowdate(), 30), add_days(nowdate(), 31), adults=1)
 
-	def test_reused_profile_keeps_its_email_and_consent(self):
+	def test_matching_profile_keeps_its_email_and_consent(self):
+		"""Upstream Kamra reuses the profile with the same phone and name (and
+		then must not touch its email or consent). BizConnect.id Hotel never
+		attaches the anonymous page to an existing profile: the booking gets
+		its own, and the desk merges the duplicates it flags."""
 		victim = make_guest("UT", last_name="Victim", phone="919800071004",
 		                    email="victim@example.invalid")
 		out = book(guest_name="UT Victim", phone="919800071004", email="other@example.invalid",
 		           marketing_consent=1, **self.stay())
-		self.assertEqual(frappe.db.get_value("Reservation", out["reservation"], "guest"), victim)
+		booked_as = frappe.db.get_value("Reservation", out["reservation"], "guest")
+		self.assertNotEqual(booked_as, victim)
 		g = frappe.db.get_value("Guest", victim, ["email", "marketing_consent"], as_dict=True)
 		self.assertEqual((g.email, g.marketing_consent), ("victim@example.invalid", 0))
+		self.assertEqual(frappe.db.get_value("Guest", booked_as, "email"), "other@example.invalid")
 
 	def test_identity_verified_on_another_stay_stays_locked(self):
 		guest = make_guest("UT Verified", phone="919800071005", id_number="VERIFIED123")

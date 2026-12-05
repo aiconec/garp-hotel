@@ -105,10 +105,12 @@ class MarketingConsentTestCase(AuditTestCase):
 		def stay(day):
 			return dict(property=PROP_A, room_type=self.rt, check_in_date=add_days(nowdate(), day),
 			            check_out_date=add_days(nowdate(), day + 1), adults=1)
-		book(guest_name="UT No Box", phone="919800089001", **stay(30))
+		# BizConnect.id Hotel: a website booking needs a valid email
+		book(guest_name="UT No Box", phone="919800089001", email="ut.nobox@example.com", **stay(30))
 		self.assertFalse(frappe.db.get_value("Guest", {"phone": "919800089001"}, "marketing_consent"))
 		frappe.db.delete("Guest", {"phone": PHONE})
-		out = book(guest_name="UT Box", phone=PHONE, marketing_consent=1, **stay(32))
+		out = book(guest_name="UT Box", phone=PHONE, email="ut.box@example.com",
+		           marketing_consent=1, **stay(32))
 		guest = frappe.db.get_value("Reservation", out["reservation"], "guest")
 		c = frappe.db.get_value("Guest", guest, ["marketing_consent", "marketing_consent_date",
 		                                         "marketing_consent_source"], as_dict=True)

@@ -51,11 +51,15 @@ class GuestVisaTestCase(AuditTestCase):
 		self.assertNotIn("OCI Card", visa_types(generic))
 		self.assertEqual(visa_labels(generic)["section"], "Visa")
 
-	def test_empty_property_country_uses_generic_not_india(self):
+	def test_empty_property_country_uses_indonesia_not_india(self):
+		# BizConnect.id Hotel: an empty country is an Indonesian property
+		# (upstream Kamra uses the generic pack); never India's OCI rules
 		with patch.object(frappe, "get_cached_value", return_value=""):
 			pack = pack_for(PROP_A)
-		self.assertEqual(pack.__name__, "kamra.localization.generic")
-		self.assertFalse(is_foreign_national(pack, "British"))
+		self.assertEqual(pack.__name__, "kamra.localization.indonesia")
+		self.assertNotIn("OCI Card", visa_types(pack))
+		self.assertTrue(is_foreign_national(pack, "British"))
+		self.assertFalse(is_foreign_national(pack, "Indonesian"))
 
 	def test_india_pack_lists_oci(self):
 		self.assertEqual(visa_types(india), ["Visa", "e-Visa", "OCI Card"])

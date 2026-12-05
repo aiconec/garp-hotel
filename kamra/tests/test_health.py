@@ -75,12 +75,16 @@ class HealthTestCase(AuditTestCase):
 		self.assertIn(out["overall"], {"passed", "attention", "failed"})
 		self.assertEqual(out["installed"]["kamra"], health.KAMRA_VERSION)
 		self.assertEqual(out["installed"]["site"], frappe.local.site)
-		self.assertIn("bench", out["upgrade"])
+		# BizConnect.id Hotel: tenants are told releases are rolled out for
+		# them, never given upgrade commands
+		self.assertEqual(set(out["upgrade"]), {"note"})
+		self.assertIn("BizConnect.id", out["upgrade"]["note"])
 
 	def test_happy_path_core_checks_pass(self):
 		with github(f"v{health.KAMRA_VERSION}"):
 			checks = self.by_id(health.system_health())
-		self.assertEqual(checks["version"]["status"], "passed")
+		# BizConnect.id Hotel: the version is information, never a check
+		self.assertEqual(checks["version"]["status"], "info")
 		self.assertEqual(checks["database"]["status"], "passed")
 		self.assertEqual(checks["apps"]["status"], "passed")
 		self.assertEqual(checks["frappe"]["status"], "passed")
@@ -94,9 +98,12 @@ class HealthTestCase(AuditTestCase):
 		self.assertEqual(out["overall"], "failed")
 		self.assertGreaterEqual(out["summary"]["failed"], 1)
 
-	def test_attention_when_behind_latest_release(self):
+	def test_a_newer_release_never_needs_a_tenants_attention(self):
+		"""Upstream Kamra flags a site behind GitHub's latest release;
+		BizConnect.id Hotel rolls releases out itself, so a newer release
+		never asks the tenant to act and GitHub is never asked."""
 		plenty = Usage(100 * GB, 10 * GB, 90 * GB)
-		with github(_bump(health.KAMRA_VERSION, minor=1)), \
+		with github(_bump(health.KAMRA_VERSION, minor=1)) as opener, \
 		     patch("kamra.health.shutil.disk_usage", return_value=plenty), \
 		     patch("kamra.health._scheduler_check",
 		           return_value=health._check("scheduler", "Scheduler",
@@ -105,8 +112,10 @@ class HealthTestCase(AuditTestCase):
 		           return_value=health._check("timezone", "Time zone",
 		                                      "passed", "ok")):
 			out = health.system_health()
-		self.assertEqual(self.by_id(out)["version"]["status"], "attention")
-		self.assertEqual(out["overall"], "attention")
+		opener.assert_not_called()
+		self.assertEqual(self.by_id(out)["version"]["status"], "info")
+		self.assertIn("managed by BizConnect.id", self.by_id(out)["version"]["detail"])
+		self.assertEqual(out["overall"], "passed")
 
 	# individual checks ------------------------------------------------------
 
@@ -167,56 +176,37 @@ class HealthTestCase(AuditTestCase):
 		self.assertEqual(health._version_check(
 			{"ok": False, "tag": None, "error": "x"})["status"], "info")
 
-	# GitHub cache -----------------------------------------------------------
+	# GitHub (BizConnect.id Hotel) --------------------------------------------
+	# Upstream Kamra asks GitHub for its latest release (cached, polled twice
+	# a day) and nags admins to upgrade. BizConnect.id Hotel rolls releases
+	# out itself: a tenant site never contacts GitHub and is never nagged.
 
-	def test_github_unreachable_is_info_and_cached(self):
+	def test_github_is_never_contacted(self):
 		opener = MagicMock(side_effect=URLError("offline"))
 		with patch("kamra.health.urlopen", opener):
 			first = health.system_health()
-			second = health.system_health()
-		self.assertEqual(self.by_id(first)["version"]["status"], "info")
-		self.assertFalse(first["latest"]["ok"])
-		self.assertEqual(self.by_id(second)["version"]["status"], "info")
-		# the failure is cached: an offline site is asked once, not per load
-		self.assertEqual(opener.call_count, 1)
+			second = health.system_health(refresh=1)
+			health.poll_github_releases()  # must not raise if a scheduler still calls it
+		opener.assert_not_called()
+		for out in (first, second):
+			self.assertEqual(self.by_id(out)["version"]["status"], "info")
+			self.assertFalse(out["latest"]["ok"])
 
-	def test_refresh_bypasses_the_cache(self):
-		with github(f"v{health.KAMRA_VERSION}") as opener:
-			health.system_health()
-			health.system_health()
-			self.assertEqual(opener.call_count, 1)
-			health.system_health(refresh=1)
-			self.assertEqual(opener.call_count, 2)
+	def test_the_release_poll_is_not_scheduled(self):
+		jobs = [job for jobs in (frappe.get_hooks("scheduler_events") or {}).values()
+		        for job in (jobs.values() if isinstance(jobs, dict) else [jobs])]
+		flat = {fn for group in jobs for fn in (group if isinstance(group, list) else [group])}
+		self.assertNotIn("kamra.health.poll_github_releases", flat)
 
-	def test_poll_github_releases_refreshes_the_cache(self):
-		frappe.cache.set_value(health.CACHE_KEY, {"ok": True, "tag": "v0.0.0"})
-		with github("v9.9.9") as opener:
-			health.poll_github_releases()
-		opener.assert_called_once()
-		self.assertEqual(frappe.cache.get_value(health.CACHE_KEY)["tag"], "v9.9.9")
-
-	def test_poll_github_releases_survives_github_being_down(self):
-		with patch("kamra.health.urlopen", side_effect=URLError("offline")):
-			health.poll_github_releases()  # must not raise in the scheduler
-		self.assertFalse(frappe.cache.get_value(health.CACHE_KEY)["ok"])
-
-	# update nag -------------------------------------------------------------
-
-	def test_update_nag_lifecycle(self):
+	def test_update_nag_never_shows(self):
 		newer = _bump(health.KAMRA_VERSION, minor=1)
-		# a developer site may run in demo mode, which hides the nag
+		# a developer site may run in demo mode, which hides the nag anyway
 		self._stack.enter_context(
 			patch.object(frappe.local.db, "get_default", return_value=None))
-		with github(newer):
-			self.assertTrue(health.update_nag()["available"])
-			health.dismiss_update_nag(newer)
+		with github(newer) as opener:
 			out = health.update_nag()
+		opener.assert_not_called()
 		self.assertFalse(out["available"])
-		self.assertEqual(out["reason"], "dismissed")
-		# a still newer release brings it back
-		frappe.cache.delete_value(health.CACHE_KEY)
-		with github(_bump(health.KAMRA_VERSION, minor=2)):
-			self.assertTrue(health.update_nag()["available"])
 
 	def test_update_nag_is_off_on_the_demo(self):
 		with patch.object(frappe.local.db, "get_default", return_value="1"):

@@ -69,5 +69,6 @@ class FlashAllowancesTestCase(AuditTestCase):
 		                 dash["room_revenue_today"] + dash["allowances_today"])
 		self.assertEqual(dash["revenue_today"], self.room_revenue - 20000)
 		self.assertEqual(dash["statistics"]["mtd_revenue"], self.room_revenue - 20000)
-		self.assertEqual(_property_summary(PROP_A, TODAY)["revenue_today"],
+		# BizConnect.id Hotel's portfolio row covers a period (start, end)
+		self.assertEqual(_property_summary(PROP_A, TODAY, TODAY)["revenue"],
 		                 self.room_revenue - 20000)

@@ -328,9 +328,12 @@ class TestWholeVilla(_Case):
 			# so the test's data rolls back
 			with patch.object(frappe.db, "commit"):
 				return book.__wrapped__(self.property, self.villa, self.ci, self.co,
-					f"Villa Guest {number}", f"+91 90000 7200{number}")
+					f"Villa Guest {number}", f"+91 90000 7200{number}",
+					email=f"villa.guest{number}@example.com")
 
-		self.assertEqual(guest_books(1)["status"], "Confirmed")
+		# BizConnect.id Hotel: a pay-at-hotel website booking is Held, with
+		# its room, until the guest enters the code emailed to them
+		self.assertEqual(guest_books(1)["status"], "Held")
 		with self.assertRaisesRegex(frappe.ValidationError, "sold out"):
 			guest_books(2)
 		self.assertEqual(self.live_villa_stays(), 1)

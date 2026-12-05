@@ -68,6 +68,9 @@ def make_property(name: str, **fields) -> str:
 	"""A bare property, put back to these exact values if it exists."""
 	payload = {
 		"property_name": name, "city": "Testville", "state": "Karnataka",
+		# these tests were written for an Indian property (GST, UPI, Aadhaar,
+		# rupees); BizConnect.id Hotel's default property is Indonesian
+		"country": "India", "currency": "INR",
 		"gst_mode": "Fixed", "no_show_charge": "None", "business_date": None,
 		"disabled": 0, "rates_include_tax": 0, "room_levy_percent": 0,
 		"require_cashier_pin": 0, "guest_retention_months": 0,
@@ -197,6 +200,11 @@ class AuditTestCase(IntegrationTestCase):
 		super().tearDown()
 
 	def at(self, today: str = TODAY, *modules: str):
-		"""Pin the calendar for `modules` (dotted paths importing nowdate)."""
+		"""Pin the calendar for `modules` (dotted paths importing nowdate).
+		BizConnect.id Hotel's night audit checks the property's own calendar
+		day (kamra.business_date.property_today), which reads the property's
+		time zone rather than nowdate, so that day is pinned too."""
 		for m in modules or ("kamra.folio", "kamra.business_date"):
 			self._stack.enter_context(patch(f"{m}.nowdate", return_value=today))
+		self._stack.enter_context(
+			patch("kamra.business_date.property_today", return_value=today))

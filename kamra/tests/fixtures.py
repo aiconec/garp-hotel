@@ -64,7 +64,10 @@ def build() -> dict:
 	f = {"property": PROPERTY}
 
 	_upsert("Property", {"property_name": PROPERTY}, {
-		"property_name": PROPERTY, "city": "Testville", "state": "Karnataka",
+		# an Indian property (GST slabs, UPI); BizConnect.id Hotel's default
+		# property is Indonesian
+		"property_name": PROPERTY, "country": "India", "currency": "INR",
+		"city": "Testville", "state": "Karnataka",
 		"gst_mode": "Slab", "gst_slab_threshold": 7500,
 		"gst_rate_low": 5, "gst_rate_high": 18, "gstin": "29AABCU9603R1ZM",
 	})
