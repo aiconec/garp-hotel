@@ -797,8 +797,10 @@ def cashier_unlock_status(property: str) -> dict:
 	if has_pin:
 		doc = frappe.get_doc("Cashier PIN", user)
 		must_reset = bool(doc.get("must_reset"))
-		locked = _pin_locked(doc) or cint(frappe.cache.get_value(
-			_pin_fails_key(user))) >= _pin_policy(property)[0]
+		# the counter is a raw integer (_count_wrong_pin's atomic incrby), so
+		# it is read the same way _check_user_pin reads it, never unpickled
+		locked = _pin_locked(doc) or \
+			_wrong_pin_count(_pin_fails_key(user)) >= _pin_policy(property)[0]
 	unlocked = bool(frappe.cache.get_value(f"kamra_cashier_unlock:{user}"))
 	return {
 		"required": required,
