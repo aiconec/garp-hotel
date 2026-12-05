@@ -2597,7 +2597,8 @@ TOOLS: tuple[ToolSpec, ...] = (
 	_t(
 		"guest_hold_booking",
 		"guest_booking.hold",
-		"""Book the stay for the guest (name and phone required). If nothing is due now the
+		"""Book the stay for the guest (name, phone and email required: the booking code is
+		sent to the email). If nothing is due now the
 		hotel confirms it at once; otherwise it is held until hold_expires_on - send
 		guest_payment_link before then. Pass an idempotency_key so a retry can't book twice.""",
 		{
@@ -2615,7 +2616,10 @@ TOOLS: tuple[ToolSpec, ...] = (
 			"voucher_code": _p("string"),
 			"idempotency_key": IDEMPOTENCY_KEY_PARAM,
 		},
-		required=("room_type", "check_in_date", "check_out_date", "guest_name", "phone"),
+		# BizConnect.id Hotel: the booking engine (public_api.book) refuses a
+		# booking without a valid email, so the tool asks for it up front
+		required=("room_type", "check_in_date", "check_out_date", "guest_name", "phone",
+		          "email"),
 		property=True,
 		mutating=True,
 		group="Channels",

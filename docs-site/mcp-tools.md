@@ -1646,7 +1646,8 @@ Endpoint: `kamra.guest_booking.search`.
 
 ### `guest_hold_booking(room_type, check_in_date, check_out_date, guest_name, phone, email, adults, children, child_ages, meal_plan, special_requests, voucher_code, idempotency_key)`
 
-Book the stay for the guest (name and phone required). If nothing is due now the
+Book the stay for the guest (name, phone and email required: the booking code is
+sent to the email). If nothing is due now the
 hotel confirms it at once; otherwise it is held until hold_expires_on - send
 guest_payment_link before then. Pass an idempotency_key so a retry can't book twice.
 
