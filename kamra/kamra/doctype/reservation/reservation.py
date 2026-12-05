@@ -431,6 +431,7 @@ class Reservation(Document):
 		self.validate_type_capacity()
 		self.validate_cancellation_path()
 		self.apply_negotiated_rate_plan()
+		self.lock_whole_price_nights()
 		self.keep_hand_set_nights()
 		self.split_held_nights_again()
 		self.follow_new_dates()  # see whole_price_change
@@ -764,6 +765,23 @@ class Reservation(Document):
 		        if flt(r.get("hand_price")) > 0
 		        and first <= getdate(r.stay_date) < last]
 		return sorted(rows, key=lambda r: r["date"])
+
+	def lock_whole_price_nights(self):
+		"""A new booking priced as a whole that arrives without its nights (a
+		bookings import or go-live file with a total, a stay keyed in on the
+		Desk form with its amount) locks them at that total, the way an OTA
+		total is locked (channel_manager.lock_channel_rates: split evenly over
+		the nights, the room tax and a levy the rates hold backed out). The
+		folio bills only locked nights at their own price; a night with no
+		lock is billed at the day's rate, which would drop the price sold.
+		GARP Hotel V7; patches.bizconnect.lock_sold_night_rates does the same
+		for bookings made before the lock. Paths that lock their own nights
+		(OTA, typed night prices, the engine's quote) are left alone."""
+		if (not self.is_new() or self.get("auto_price") or not self.room_type
+				or flt(self.amount_after_tax) <= 0 or self.get("night_rates")):
+			return
+		from kamra.channel_manager import lock_channel_rates
+		lock_channel_rates(self, flt(self.amount_after_tax))
 
 	def keep_hand_set_nights(self):
 		"""Prices the nights a desk typed (night_rates rows carrying a
