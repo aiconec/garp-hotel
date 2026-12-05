@@ -45,6 +45,69 @@ def check(name):
 	return wrap
 
 
+def books_far_ahead(fn):
+	"""GARP Hotel's booking page refuses a stay that starts more than
+	public_api.PUBLIC_MAX_DAYS_AHEAD days out (t83 checks that cap). The
+	upstream checks marked with this book on fixed dates years ahead, so
+	their stays never meet another check's; they test other rules, so the
+	cap is lifted while they run, and only for them."""
+	import functools
+
+	key = "hotel_public_max_days_ahead"
+
+	@functools.wraps(fn)
+	def run():
+		conf = frappe.local.conf
+		saved = conf.get(key)
+		conf[key] = 3650
+		try:
+			fn()
+		finally:
+			if saved is None:
+				conf.pop(key, None)
+			else:
+				conf[key] = saved
+	return run
+
+
+def _ai_enabled():
+	"""GARP Hotel runs the in-app assistant only where site config sets
+	hotel_ai_enabled (assistant.ai_allowed); on for the block."""
+	from contextlib import contextmanager
+
+	@contextmanager
+	def cm():
+		conf = frappe.local.conf
+		saved = conf.get("hotel_ai_enabled")
+		conf["hotel_ai_enabled"] = 1
+		try:
+			yield
+		finally:
+			if saved is None:
+				conf.pop("hotel_ai_enabled", None)
+			else:
+				conf["hotel_ai_enabled"] = saved
+	return cm()
+
+
+def _ask_assistant(tool: str, args: dict, property: str | None = None):
+	"""One tool call as the model makes it, answered the way a chat turn
+	answers it (assistant._answer_calls). A change comes back as a proposal
+	and has not run: (the card, what the model is told)."""
+	from kamra import assistant
+	from kamra.llm_api import Call
+
+	actions = []
+	[(_cid, text, failed)] = assistant._answer_calls(
+		[Call("eval-call", tool, args)], property or P,
+		frappe._dict(redact_guest_contact_details=1), actions)
+	assert not failed, text
+	told = json.loads(text)
+	assert told.get("status") == "awaiting_approval", told
+	assert actions and actions[-1].get("pending"), actions
+	return actions[-1], told
+
+
 def setup():
 	# the governed agent user posts public/HK/laundry charges. Created the
 	# way a real site gets it (install / migrate hook), so a site missing it
@@ -2915,18 +2978,40 @@ def t_public_booking_ration():
 				conf[k] = v
 
 
+def _billed_room_nights(res) -> list[tuple[str, float, float]]:
+	"""Post the stay's nights, then [(night, room rate, tax %)] off the bill."""
+	from kamra.folio import post_remaining_nights
+
+	post_remaining_nights(frappe.get_doc("Reservation", res.name))
+	folio = frappe.get_doc("Folio", frappe.db.get_value(
+		"Folio", {"reservation": res.name, "folio_type": "Guest"}))
+	return sorted((str(c.posting_date), round(float(c.rate), 2), float(c.gst_rate))
+	              for c in folio.charges if c.charge_type == "Room")
+
+
+def _locked_nights(res) -> dict:
+	res = frappe.get_doc("Reservation", res.name)
+	return {str(r.stay_date): round(float(r.rate), 2) for r in res.stay_night_rows()}
+
+
 @check("folio: an extended or shortened stay keeps the nightly price it was sold at")
 def t91b():
-	"""A stay with a price of its own keeps that price per night when the
-	desk extends or shortens it, so the folio (which bills each night from
-	the stored price) neither gives the extra nights away nor bills the old
-	total for fewer nights. (Rack is 4000 a night, 5% tax - see t1.)"""
-	from kamra.api import amend_stay
+	"""V7: a stay with a price of its own, extended by the desk, spread the
+	old total over more nights (the extra nights were free); shortened, it
+	billed the old total for fewer nights. Under the night-rate lock the
+	nights sold keep their price, a night gained is priced at that day's rate
+	and added to the total once the desk confirms the new price, and a night
+	given up comes off - and comes back at the price it was sold at. (Rack is
+	4000 a night, 5% tax - see t1.)"""
+	from kamra.api import PriceConfirmationRequired, amend_stay
 
-	keep = frappe.db.get_value("Property", P, ["cleaning_fee"], as_dict=True)
-	frappe.db.set_value("Property", P, "cleaning_fee", 0)
+	keep = frappe.db.get_value("Property", P, ["cleaning_fee", "whole_price_follows_dates"],
+	                           as_dict=True)
+	frappe.db.set_value("Property", P, {"cleaning_fee": 0, "whole_price_follows_dates": 1})
 	frappe.clear_document_cache("Property", P)
 	try:
+		# a negotiated price keyed in as a whole (a Desk form, an import):
+		# its nights are locked at that price when it is saved
 		g = _guest("V7 Extended", "+91 70000 09211")
 		res = frappe.get_doc({
 			"doctype": "Reservation", "property": P, "guest": g,
@@ -2935,39 +3020,62 @@ def t91b():
 			"amount_before_tax": 7000, "tax_amount": 350, "amount_after_tax": 7350,
 		}).insert(ignore_permissions=True)
 		res.db_set("status", "Confirmed")
+		assert _locked_nights(res) == {"2031-04-01": 3500.0, "2031-04-02": 3500.0}, \
+			_locked_nights(res)
 
-		amend_stay(res.name, "2031-04-01", "2031-04-05")
+		# two more nights: refused until the desk confirms the new price
+		try:
+			amend_stay(res.name, "2031-04-01", "2031-04-05")
+			raise AssertionError("the price changed without a confirmation")
+		except PriceConfirmationRequired:
+			frappe.clear_messages()
+		amend_stay(res.name, "2031-04-01", "2031-04-05", confirm_price=1)
 		res.reload()
-		assert float(res.amount_before_tax) == 14000, res.amount_before_tax
-		assert float(res.tax_amount) == 700, res.tax_amount
-		assert float(res.amount_after_tax) == 14700, res.amount_after_tax
+		assert _locked_nights(res) == {"2031-04-01": 3500.0, "2031-04-02": 3500.0,
+		                               "2031-04-03": 4000.0, "2031-04-04": 4000.0}, \
+			_locked_nights(res)
+		assert float(res.amount_before_tax) == 15000, res.amount_before_tax
+		assert float(res.amount_after_tax) == 15750, res.amount_after_tax
 
-		amend_stay(res.name, "2031-04-01", "2031-04-02")
+		# down to one night: the total is that night's sold price
+		amend_stay(res.name, "2031-04-01", "2031-04-02", confirm_price=1)
 		res.reload()
 		assert float(res.amount_before_tax) == 3500, res.amount_before_tax
+		assert float(res.amount_after_tax) == 3675, res.amount_after_tax
+
+		# back to two nights: the second comes back at the price it was sold at
+		amend_stay(res.name, "2031-04-01", "2031-04-03", confirm_price=1)
+		res.reload()
+		assert float(res.amount_after_tax) == 7350, res.amount_after_tax
+		assert _billed_room_nights(res) == [("2031-04-01", 3500.0, 5.0),
+		                                    ("2031-04-02", 3500.0, 5.0)], _billed_room_nights(res)
 
 		# amounts edited in the same save are the desk's own price
+		res.reload()
 		res.check_out_date = "2031-04-03"
 		res.amount_before_tax, res.tax_amount, res.amount_after_tax = 6000, 300, 6300
 		res.save(ignore_permissions=True)
 		assert float(res.amount_before_tax) == 6000, res.amount_before_tax
 	finally:
-		frappe.db.set_value("Property", P, "cleaning_fee", keep.cleaning_fee)
+		frappe.db.set_value("Property", P, {
+			"cleaning_fee": keep.cleaning_fee,
+			"whole_price_follows_dates": keep.whole_price_follows_dates})
 		frappe.clear_document_cache("Property", P)
 
 
 @check("folio: each night bills the price the booking was sold at - OTA, negotiated, rate plan")
 def t_sold_night_price():
-	"""The night audit and checkout used to post occupancy + season for
-	every booking: an OTA's price, a negotiated amount, a rate plan and a
-	quoted demand premium never reached the bill. (Rack here is 4000 a
-	night for two adults, 5% tax - see t1.)"""
-	import json
-
-	from kamra.folio import post_remaining_nights
+	"""V7: the night audit and checkout posted occupancy + season for every
+	booking: an OTA's price, a negotiated amount, a rate plan and a quoted
+	price never reached the bill. The folio now bills the nights locked on
+	the booking (Reservation Night Rate); this checks every way a price is
+	sold locks them. (Rack here is 4000 a night for two adults, 5% tax -
+	see t1.)"""
+	from kamra import api
 
 	keep = frappe.db.get_value("Property", P, [
-		"cleaning_fee", "room_levy_percent", "rates_include_tax"], as_dict=True)
+		"cleaning_fee", "room_levy_percent", "rates_include_tax",
+		"rates_include_levy"], as_dict=True)
 
 	def house(**values):
 		frappe.db.set_value("Property", P, values)
@@ -2981,68 +3089,80 @@ def t_sold_night_price():
 			"adults": 2, **kw,
 		}).insert(ignore_permissions=True)
 
-	def billed(res):
-		post_remaining_nights(res)
-		folio = frappe.get_doc("Folio", frappe.db.get_value(
-			"Folio", {"reservation": res.name, "folio_type": "Guest"}))
-		rooms = sorted((str(c.posting_date), round(float(c.rate), 2), float(c.gst_rate))
-		               for c in folio.charges if c.charge_type == "Room")
-		return [r for _, r, _ in rooms], [g for *_, g in rooms], folio
+	def rates(res):
+		return [r for _, r, _ in _billed_room_nights(res)]
 
-	house(cleaning_fee=0, room_levy_percent=0, rates_include_tax=0)
+	house(cleaning_fee=0, room_levy_percent=0, rates_include_tax=0, rates_include_levy=0)
 	try:
 		# an OTA sold two nights for 9450 all-in: 4500 + 5% a night, not 4000
 		ota = stay("V7 OTA", "+91 70000 09201", "2031-03-01", "2031-03-03",
 		           source="OTA", channel="Booking.com", ota_ref="EVAL-V7-1",
 		           auto_price=0, amount_after_tax=9450)
-		rates, taxes, _ = billed(ota)
-		assert rates == [4500.0, 4500.0], rates
-		assert taxes == [5.0, 5.0], taxes
+		billed = _billed_room_nights(ota)
+		assert [r for _, r, _ in billed] == [4500.0, 4500.0], billed
+		assert [t for *_, t in billed] == [5.0, 5.0], billed
+
+		# the same keyed in at the desk from the OTA's email (ota_total)
+		desk = api.create_booking(P, RT, "2031-03-03", "2031-03-05", "V7 OTA Desk",
+		                          phone="+91 70000 09207", adults=2,
+		                          booked_via="Agoda", ota_ref="EVAL-V7-3", ota_total=9450)
+		assert rates(frappe.get_doc("Reservation", desk["reservation"])) == [4500.0, 4500.0]
 
 		# a negotiated stay: the desk held 3500 a night before tax
 		neg = stay("V7 Negotiated", "+91 70000 09202", "2031-03-05", "2031-03-07",
 		           auto_price=0, amount_before_tax=7000, tax_amount=350,
 		           amount_after_tax=7350)
-		rates, _, _ = billed(neg)
-		assert rates == [3500.0, 3500.0], rates
+		assert rates(neg) == [3500.0, 3500.0], rates(neg)
 
-		# a corporate rate plan 20% off: 3200 a night, as quoted
+		# nights typed one by one on New booking
+		typed = api.create_booking(P, RT, "2031-03-07", "2031-03-09", "V7 Typed",
+		                           phone="+91 70000 09208", adults=2,
+		                           night_prices=[{"date": "2031-03-07", "price": 3000}])
+		assert rates(frappe.get_doc("Reservation", typed["reservation"]))[0] == 3000.0
+
+		# a corporate rate plan 20% off: 3200 a night, as quoted (its own
+		# code: t334's EVCORP is already on this property, and disabled)
 		plan = frappe.get_doc({
-			"doctype": "Rate Plan", "property": P, "rate_plan_name": "EVAL Corporate",
-			"code": "EVCORP", "modifier_type": "Percent", "modifier_value": -20,
+			"doctype": "Rate Plan", "property": P, "rate_plan_name": "EVAL V7 Corporate",
+			"code": "EVV7", "modifier_type": "Percent", "modifier_value": -20,
 		}).insert(ignore_permissions=True).name
 		corp = stay("V7 Rate Plan", "+91 70000 09203", "2031-03-09", "2031-03-11",
 		            auto_price=1, rate_plan=plan)
 		assert float(corp.amount_before_tax) == 6400, corp.amount_before_tax
-		rates, _, _ = billed(corp)
-		assert rates == [3200.0, 3200.0], rates
+		assert rates(corp) == [3200.0, 3200.0], rates(corp)
 
-		# an engine-priced stay bills its quote's nights (a demand premium
-		# quoted at booking stays billed after the house empties)
+		# an engine-priced stay bills the rate it was quoted, whatever the
+		# rate card says by the time the night is billed
 		auto = stay("V7 Quoted", "+91 70000 09204", "2031-03-13", "2031-03-14",
 		            auto_price=1)
-		snap = json.loads(auto.quote_snapshot)
-		snap["nightly"][0]["rate"], snap["room_total"] = 4800, 4800
-		frappe.db.set_value("Reservation", auto.name, "quote_snapshot", json.dumps(snap))
-		auto.reload()
-		rates, _, _ = billed(auto)
-		assert rates == [4800.0], rates
+		base = frappe.db.get_value("Room Type", RT, "base_price")
+		frappe.db.set_value("Room Type", RT, "base_price", 4800)
+		frappe.clear_document_cache("Room Type", RT)
+		try:
+			assert rates(auto) == [4000.0], rates(auto)
+		finally:
+			frappe.db.set_value("Room Type", RT, "base_price", base)
+			frappe.clear_document_cache("Room Type", RT)
 
-		# a stored total is the whole stay: the cleaning fee and the levy
-		# come out of it, not on top
-		house(cleaning_fee=500, room_levy_percent=10)
-		ota2 = stay("V7 OTA Fees", "+91 70000 09205", "2031-03-16", "2031-03-18",
+		# a levy the hotel's prices hold comes out of an OTA's total, so the
+		# nights add up to what the OTA sold (a one-time fee is its own line)
+		house(room_levy_percent=10, rates_include_levy=1)
+		ota2 = stay("V7 OTA Levy", "+91 70000 09205", "2031-03-16", "2031-03-18",
 		            source="OTA", channel="Agoda", ota_ref="EVAL-V7-2",
 		            auto_price=0, amount_after_tax=9450)
-		_, _, folio = billed(ota2)
-		assert abs(float(folio.charges_total) - 9000) < 0.05, folio.charges_total
-		house(cleaning_fee=0, room_levy_percent=0)
+		_billed_room_nights(ota2)
+		folio = frappe.get_doc("Folio", frappe.db.get_value(
+			"Folio", {"reservation": ota2.name, "folio_type": "Guest"}))
+		nightly = sum(float(c.amount) * (1 + float(c.gst_rate) / 100)
+		              for c in folio.charges if c.charge_type != "Cleaning Fee")
+		assert abs(nightly - 9450) < 0.05, [(c.charge_type, c.amount, c.gst_rate)
+		                                    for c in folio.charges]
+		house(room_levy_percent=0, rates_include_levy=0)
 
 		# no stored price at all: today's rate, as before
 		bare = stay("V7 Bare", "+91 70000 09206", "2031-03-20", "2031-03-21",
 		            auto_price=0)
-		rates, _, _ = billed(bare)
-		assert rates == [4000.0], rates
+		assert rates(bare) == [4000.0], rates(bare)
 	finally:
 		house(**{k: v or 0 for k, v in keep.items()})
 
@@ -3668,8 +3788,9 @@ def t47d():
 		assert calls == [], calls
 		# nor can an admin link, unlink or re-point the hub through the API
 		assert client.status() == {"linked": False, "offered": False}, client.status()
-		assert refused(lambda: client.link("eval-connect-key", "https://hub.example"))
-		assert refused(lambda: client.unlink())
+		assert refused(lambda: client.link("eval-connect-key", "https://hub.example"),
+		               frappe.PermissionError)
+		assert refused(lambda: client.unlink(), frappe.PermissionError)
 		assert calls == [], calls
 	# ID reading needs the guest to have been told
 	assert refused(lambda: loc.verify_guest_id(loc.pack_for(P), P, "x", "Aadhaar", 0))
@@ -4102,7 +4223,11 @@ def t_channel_hosts():
 		old.reload()
 		ok, detail = staah.push_ari(old, [])
 		assert (ok, detail) == (False, "HTTP 500"), detail
-		ok, detail = channex.push_ari(old, [])
+		# Channex sends only the cells it is given (an empty snapshot sends
+		# nothing), so it gets one night to send
+		one_night = [{"external_room_id": "r", "external_rate_id": "p",
+		              "days": [{"date": "2031-01-01", "available": 1, "rate": 1}]}]
+		ok, detail = channex.push_ari(old, one_night)
 		assert (ok, detail) == (False, "HTTP 500"), detail
 
 		class Live:
@@ -4150,9 +4275,10 @@ def t_cashier_pin_lock():
 	frappe.set_user(u)  # nosemgrep: frappe-setuser -- controlled user context switch
 	try:
 		api.set_cashier_pin("4321")
-		# changing the PIN: wrong guesses count, the fifth locks it
+		# changing the PIN: wrong guesses count like any PIN check
+		# (authz._check_user_pin), the fifth locks it
 		for guess in ("0000", "1111", "2222", "3333"):
-			assert "current PIN" in throws(api.set_cashier_pin, "9999", current_pin=guess)
+			assert "Wrong cashier PIN" in throws(api.set_cashier_pin, "9999", current_pin=guess)
 		assert "PIN_LOCKED" in throws(api.set_cashier_pin, "9999", current_pin="5555")
 		# locked means locked: the right PIN changes nothing, and money
 		# actions are locked too
@@ -5863,13 +5989,22 @@ def t97():
 		else:  # an unmigrated / unknown channel maps instead of failing the row
 			assert got.action_channel == "API" and f"[channel: {ch}]" in got.rationale, got
 
-	# the copilot's chat path writes its audit line
+	# the assistant's change writes its audit line when staff approve it
+	# (GARP Hotel: the chat proposes, the person approves - _ask_assistant)
 	from kamra import assistant
 	before = frappe.db.count("Agent Action Log", {"action_type": "copilot_create_booking"})
-	assistant._run_tool("create_booking", {
+	proposal, _told = _ask_assistant("create_booking", {
 		"guest_name": "Eval Chat Guest", "room_type": "EVL",
-		"check_in_date": "2031-05-01", "check_out_date": "2031-05-02"}, P)
+		"check_in_date": "2031-05-01", "check_out_date": "2031-05-02"})
+	assert frappe.db.count("Agent Action Log", {"action_type": "copilot_create_booking"}) == before
+	with _ai_enabled():
+		assistant.approve_action(proposal["id"])
 	assert frappe.db.count("Agent Action Log", {"action_type": "copilot_create_booking"}) == before + 1
+	row = frappe.get_all("Agent Action Log", filters={"action_type": "copilot_create_booking"},
+	                     fields=["approval_status", "approver", "actor"],
+	                     order_by="creation desc", limit=1)[0]
+	assert (row.approval_status, row.approver, row.actor) == (
+		"Approved", frappe.session.user, frappe.session.user), row
 
 	# a row that can't validate is retried minimally and reported, not dropped
 	errs = frappe.db.count("Error Log")
@@ -5956,30 +6091,67 @@ def t102():
 			assert "already used for a different booking" in str(e), e
 
 
-@check("copilot duplicate: caught on the Chat path, logged as Chat, no phantom Executed row")
+@check("assistant: a change runs only when its proposer approves it, once; a repeat is the same card")
 def t103():
+	"""Upstream's chat ran a change straight away and caught a retried booking
+	with the agent duplicate guard. GARP Hotel's assistant only proposes: the
+	card's id is all the browser gets, the person who asked approves it, it
+	runs once, and the same change proposed again while it waits is the same
+	card (assistant._propose / approve_action / decline_action)."""
 	from kamra import assistant
 
-	frappe.db.set_value("Property", P, "overbooking_pct", 400)
 	args = {"guest_name": "Eval Chat Retry", "room_type": "EVL",
 	        "check_in_date": "2031-09-01", "check_out_date": "2031-09-02"}
-	before = frappe.db.count("Agent Action Log", {"action_type": "copilot_create_booking"})
-	first = assistant._run_tool("create_booking", dict(args), P)
-	again = assistant._run_tool("create_booking", dict(args), P)
-	assert again["reservation"] == first["reservation"] and again.get("duplicate_of_recent"), again
-	assert frappe.db.get_value("Reservation", first["reservation"], "source") == "AI Agent"
+	stays = frappe.db.count("Reservation", {"property": P})
+	logged = frappe.db.count("Agent Action Log", {"action_type": "copilot_create_booking"})
+	first, told = _ask_assistant("create_booking", dict(args))
+	assert told["message"] == assistant.PROPOSED and not first["repeat"], told
+	assert first["args"]["guest_name"] == "Eval Chat Retry" and "property" not in first["args"], first
+	again, told = _ask_assistant("create_booking", dict(args))
+	assert again["id"] == first["id"] and again["repeat"], again
+	assert told["message"] == assistant.REPEATED, told
+	assert frappe.db.count("Reservation", {"property": P}) == stays, "a proposal ran"
+
+	with _ai_enabled():
+		# not yours: another person can't approve it, and it stays for its owner
+		with _as_user("frontdesk@kamra.local"):
+			try:
+				assistant.approve_action(first["id"])
+				raise AssertionError("someone else approved the proposal")
+			except frappe.ValidationError as e:
+				assert "isn't yours" in str(e), e
+		out = assistant.approve_action(first["id"])
+		assert out["ok"], out
+		# used up: a double click or a second tab runs nothing
+		try:
+			assistant.approve_action(first["id"])
+			raise AssertionError("a proposal ran twice")
+		except frappe.ValidationError as e:
+			assert "expired" in str(e), e
+		# declined: never runs, and can't be approved afterwards
+		other, _told = _ask_assistant("create_booking", dict(args, guest_name="Eval Chat Declined"))
+		assistant.decline_action(other["id"])
+		try:
+			assistant.approve_action(other["id"])
+			raise AssertionError("a declined proposal ran")
+		except frappe.ValidationError as e:
+			assert "expired" in str(e), e
+	assert frappe.db.count("Reservation", {"property": P}) == stays + 1
 	assert frappe.db.count("Agent Action Log", {
-		"action_type": "copilot_create_booking"}) == before + 1, "replay logged as executed"
-	live = frappe.get_meta("Agent Action Log").get_field("action_channel").options.split("\n")
-	for action in ("create_reservation", "agent_duplicate_booking_blocked"):
-		got = frappe.db.get_value("Agent Action Log", {
-			"action_type": action, "reference_name": first["reservation"]},
-			["action_channel", "rationale"], as_dict=True)
-		assert got, f"no {action} row"
-		if "Chat" in live:
-			assert got.action_channel == "Chat", (action, got)
-		else:  # an unmigrated site maps Chat to API and keeps the name
-			assert "[channel: Chat]" in got.rationale, (action, got)
+		"action_type": "copilot_create_booking"}) == logged + 1, "one approval, one audit row"
+
+	# the site owner's switch: with the assistant off, nothing is approved
+	third, _told = _ask_assistant("create_booking", dict(args, guest_name="Eval Chat Off"))
+	keys = ("hotel_ai_enabled", "kamra_ai_enabled")
+	saved = {k: frappe.local.conf.pop(k, None) for k in keys}
+	try:
+		assistant.approve_action(third["id"])
+		raise AssertionError("approved with the assistant switched off")
+	except frappe.PermissionError:
+		frappe.clear_messages()
+	finally:
+		frappe.local.conf.update({k: v for k, v in saved.items() if v is not None})
+	assert frappe.db.count("Reservation", {"property": P}) == stays + 1
 
 
 @check("create_group_block resolves room type names and codes; unknown is refused")
@@ -6186,6 +6358,7 @@ def t114():
 
 
 @check("public /book leaves a logged-in staff session intact")
+@books_far_ahead
 def t115():
 	from kamra import public_api
 	real = frappe.local.session
@@ -6196,7 +6369,8 @@ def t115():
 		out = public_api.book(
 			property=P, room_type=RT, check_in_date="2031-04-10",
 			check_out_date="2031-04-11", guest_name="Web Staff Session",
-			phone="+919812300115", adults=1, children=0,
+			phone="+919812300115", email="web.staff@example.com",
+			adults=1, children=0,
 		)
 		s = frappe.local.session
 		assert (s.user, s.sid) == ("Administrator", "eval-book-sid"), s
@@ -6380,6 +6554,7 @@ def t143():
 
 
 @check("booking page: advance due now + balance at hotel come from the server, on search and on book")
+@books_far_ahead
 def t150():
 	from kamra import public_api
 	frappe.db.set_value("Property", P, {"booking_payment_mode": "Advance percent",
@@ -6394,7 +6569,8 @@ def t150():
 		out = public_api.book(
 			property=P, room_type=RT, check_in_date="2031-05-10",
 			check_out_date="2031-05-11", guest_name="Web Advance Guest",
-			phone="+919812300150", adults=1, children=0,
+			phone="+919812300150", email="web.advance@example.com",
+			adults=1, children=0,
 		)
 		total = float(out["amount_after_tax"])
 		assert out["advance_due"] > 0 and not out["pay_at_hotel"], out
@@ -6914,7 +7090,8 @@ def t162():
 	ci, co = add_days(nowdate(), 30), add_days(nowdate(), 32)
 	out = public_api.book(property=RP, room_type=bed, check_in_date=ci,
 	                      check_out_date=co, guest_name="Request Guest",
-	                      phone="+919812300160", adults=2, children=0)
+	                      phone="+919812300160", email="request.guest@example.com",
+	                      adults=2, children=0)
 	name = out["reservation"]
 	assert frappe.db.get_value("Reservation", name, "status") == "Requested"
 	assert not frappe.db.get_value("Reservation", name, "room")
@@ -8953,12 +9130,18 @@ def t314():
 
 @check("copilot raise_ticket files an AI Agent ticket, like MCP create_ticket")
 def t315():
-	from kamra.assistant import _run_tool
-	out = _run_tool("raise_ticket", {
+	from kamra import assistant
+	proposal, _told = _ask_assistant("raise_ticket", {
 		"subject": "eval copilot towels", "category": "Housekeeping",
-		"priority": "Low", "source": "Manual"}, P)
-	name = out["ticket"]
-	assert frappe.db.get_value("Service Ticket", name, "source") == "AI Agent", name
+		"priority": "Low", "source": "Manual"})
+	# the card shows what will run: the model can't pick the source
+	assert proposal["args"]["source"] == "AI Agent", proposal["args"]
+	with _ai_enabled():
+		assistant.approve_action(proposal["id"])
+	name = frappe.get_all("Service Ticket", filters={
+		"property": P, "subject": "eval copilot towels"}, pluck="name")
+	assert len(name) == 1, name
+	assert frappe.db.get_value("Service Ticket", name[0], "source") == "AI Agent", name
 
 
 @check("laundry & HK charges: services tax from the country pack, currency from the property")
@@ -9332,8 +9515,11 @@ def _golive_property():
 	"""A small hotel switching over today: two room types, three rooms, a
 	cleaning fee that must NOT hit carried-forward stays."""
 	if not frappe.db.exists("Property", GL):
+		# an Indian hotel, as upstream's default made it: the files pay a
+		# deposit by UPI (GARP Hotel's default country is Indonesia)
 		frappe.get_doc({
 			"doctype": "Property", "property_name": GL, "city": "Testville",
+			"country": "India", "currency": "INR",
 			"gst_mode": "Fixed", "gst_rate_low": 5, "gst_rate_high": 5,
 		}).insert(ignore_permissions=True)
 	frappe.db.set_value("Property", GL, {"cleaning_fee": 750,
@@ -11185,6 +11371,7 @@ def t260():
 
 
 @check("child ages: under the free age is free and uncounted, over the limit is an adult")
+@books_far_ahead
 def t261():
 	from kamra import public_api
 	from kamra.pricing import party_by_age
@@ -11201,6 +11388,7 @@ def t261():
 
 
 @check("group size: 15-17 needs the host to confirm, 18 or more is refused")
+@books_far_ahead
 def t262():
 	from kamra import public_api
 	villa = _villa_like_treepie("EVT3")
@@ -11216,11 +11404,13 @@ def t262():
 	try:
 		out = public_api.book(
 			property=P, room_type=villa, check_in_date=TUE, check_out_date=WED,
-			guest_name="Eval Big Group", phone="+919812300262", adults=15)
+			guest_name="Eval Big Group", phone="+919812300262",
+			email="big.group@example.com", adults=15)
 		try:
 			public_api.book(
 				property=P, room_type=villa, check_in_date=TUE, check_out_date=WED,
-				guest_name="Eval Too Big", phone="+919812300263", adults=18)
+				guest_name="Eval Too Big", phone="+919812300263",
+				email="too.big@example.com", adults=18)
 			raise AssertionError("18 guests were booked")
 		except frappe.ValidationError as e:
 			assert "cannot accommodate" in str(e), e
@@ -11232,6 +11422,7 @@ def t262():
 
 
 @check("a stay needs at least one adult")
+@books_far_ahead
 def t263():
 	from kamra import public_api
 	try:
@@ -11242,6 +11433,7 @@ def t263():
 
 
 @check("holiday season: house rate for small parties, minimum stay, full payment, flagged")
+@books_far_ahead
 def t264():
 	from kamra import public_api
 	villa = _villa_like_treepie("EVT4")
@@ -11270,6 +11462,7 @@ def t264():
 
 
 @check("multi-room booking on website links rooms to Group Booking with atomic inventory check")
+@books_far_ahead
 def t_multi_room_booking():
 	from kamra import public_api
 	# Search stay with multi-room bounds check
@@ -11994,6 +12187,7 @@ def t_service_account_scope():
 
 
 @check("AI guest booking: guest scope only, own bookings only, holds expire, confirm needs the advance (#228)")
+@books_far_ahead
 def t_ai_guest_booking():
 	from frappe.utils import add_to_date, now_datetime
 
@@ -12022,8 +12216,13 @@ def t_ai_guest_booking():
 			assert sa.refusal(me, path), f"{path} reachable with the guest scope"
 		rows = gb.search(P, "2031-06-10", "2031-06-11", adults=1)
 		assert any(r["room_type"] == RT and r["quote"] for r in rows), rows
+		# GARP Hotel: the booking engine's email rule holds for the AI guest
+		# path too (the booking code is sent there)
+		_refused(gb.hold, P, RT, "2031-06-10", "2031-06-11", "Eval AI Guest",
+		         "+919812302281", adults=1, contains="valid email")
 		held = gb.hold(P, RT, "2031-06-10", "2031-06-11", "Eval AI Guest",
-		               "+919812302281", adults=1, idempotency_key="eval-ai-228")
+		               "+919812302281", email="ai.guest@example.com", adults=1,
+		               idempotency_key="eval-ai-228")
 		assert held["status"] == "Pending Payment" and held["hold_expires_on"], held
 		assert held["still_due_now"] > 0 and not held["confirmed"], held
 		# the policy, not the model, confirms: refused while the advance is due
@@ -12042,7 +12241,7 @@ def t_ai_guest_booking():
 	try:
 		assert gb.confirm(res)["confirmed"]
 		second = gb.hold(P, RT, "2031-06-12", "2031-06-13", "Eval AI Guest 2",
-		                 "+919812302282", adults=1)
+		                 "+919812302282", email="ai.guest2@example.com", adults=1)
 	finally:
 		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- back to the console user
 	# an unpaid hold is released when its window passes
@@ -12056,7 +12255,7 @@ def t_ai_guest_booking():
 	frappe.set_user(a["user"])  # nosemgrep: frappe-setuser -- acting as the key under test
 	try:
 		now = gb.hold(P, RT, "2031-06-14", "2031-06-15", "Eval AI Guest 3",
-		              "+919812302283", adults=1)
+		              "+919812302283", email="ai.guest3@example.com", adults=1)
 		assert now["confirmed"] and now["still_due_now"] == 0, now
 		_refused(gb.payment_link, now["reservation"], contains="Nothing is due")
 	finally:
