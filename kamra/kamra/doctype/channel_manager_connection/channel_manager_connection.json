@@ -21,6 +21,9 @@
   "webhook_secret",
   "sb_sync",
   "sync_days",
+  "ari_calls_per_minute",
+  "ari_batch_seconds",
+  "last_full_sync",
   "last_push",
   "last_push_status"
  ],
@@ -111,6 +114,28 @@
    "default": "90"
   },
   {
+   "fieldname": "ari_calls_per_minute",
+   "fieldtype": "Int",
+   "label": "ARI calls per minute",
+   "default": "10",
+   "non_negative": 1,
+   "description": "Per endpoint (availability and restrictions count apart). Channex allows 10."
+  },
+  {
+   "fieldname": "ari_batch_seconds",
+   "fieldtype": "Int",
+   "label": "Rate batch window (seconds)",
+   "default": "30",
+   "non_negative": 1,
+   "description": "Rate changes made within this window go out together in one call."
+  },
+  {
+   "fieldname": "last_full_sync",
+   "fieldtype": "Datetime",
+   "label": "Last full sync",
+   "read_only": 1
+  },
+  {
    "fieldname": "last_push",
    "fieldtype": "Datetime",
    "label": "Last ARI push",
@@ -134,7 +159,10 @@
    "print": 1,
    "report": 1,
    "share": 1,
-   "export": 1
+   "export": 1,
+   "configure": 1,
+   "sync_channels": 1,
+   "view_channels": 1
   },
   {
    "role": "Hotel Admin",
@@ -146,7 +174,10 @@
    "print": 1,
    "report": 1,
    "share": 1,
-   "export": 1
+   "export": 1,
+   "configure": 1,
+   "sync_channels": 1,
+   "view_channels": 1
   },
   {
    "role": "Revenue Manager",
@@ -158,7 +189,9 @@
    "print": 1,
    "report": 1,
    "share": 1,
-   "export": 1
+   "export": 1,
+   "sync_channels": 1,
+   "view_channels": 1
   },
   {
    "role": "Front Desk",
@@ -170,7 +203,8 @@
    "print": 1,
    "report": 1,
    "share": 1,
-   "export": 1
+   "export": 1,
+   "view_channels": 1
   },
   {
    "role": "Hotel Agent",
@@ -182,7 +216,9 @@
    "print": 1,
    "report": 1,
    "share": 1,
-   "export": 1
+   "export": 1,
+   "sync_channels": 1,
+   "view_channels": 1
   }
  ],
  "sort_field": "modified",
@@ -190,5 +226,6 @@
  "links": [],
  "actions": [],
  "states": [],
- "allow_rename": 0
+ "allow_rename": 0,
+ "modified": "2026-10-30 12:32:21.000000"
 }

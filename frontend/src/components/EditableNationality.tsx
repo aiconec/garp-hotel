@@ -2,18 +2,15 @@ import { useEffect, useId, useState } from "react"
 import { updateResource, serverError } from "../lib/resource"
 import { locale } from "../lib/money"
 import { Button } from "./ui/button"
-
-// the property's own nationality first (from its country pack), then the
-// guests Indonesian hotels see most
-const COMMON = ["Indonesian", "Malaysian", "Singaporean", "Australian", "Chinese",
-  "Japanese", "Korean", "Indian", "American", "British", "Dutch", "German",
-  "French", "Saudi", "UAE", "Other"]
+import { t as translate, useUILanguage } from "../lib/i18n"
+import { normalizeNationality } from "../lib/nationalities"
+import NationalityList from "./NationalityList"
 
 const inputCls =
   "rounded-lg border border-zinc-300 bg-white px-2 py-1 text-sm " +
   "focus:outline-2 focus:outline-offset-1 focus:outline-brand-600"
 
-/** Inline nationality edit — updates the Guest profile (shown on folio & GRC). */
+/** Inline nationality edit - updates the Guest profile (shown on folio & GRC). */
 export default function EditableNationality(props: {
   guestId: string
   value: string | null
@@ -21,9 +18,10 @@ export default function EditableNationality(props: {
   /** inline: folio fact row; row: GRC label/value layout */
   variant?: "inline" | "row"
 }) {
+  useUILanguage()
   const listId = useId()
   const variant = props.variant ?? "inline"
-  const displayed = props.value?.trim() || "—"
+  const displayed = props.value?.trim() || "-"
   const [editing, setEditing] = useState(false)
   const [val, setVal] = useState(props.value ?? locale().default_nationality)
   const [busy, setBusy] = useState(false)
@@ -34,7 +32,7 @@ export default function EditableNationality(props: {
   }, [props.value, editing])
 
   async function save() {
-    const next = val.trim()
+    const next = normalizeNationality(val)
     if (!next) return
     setBusy(true)
     setError(null)
@@ -61,23 +59,19 @@ export default function EditableNationality(props: {
         className={inputCls}
         value={val}
         onChange={(e) => setVal(e.target.value)}
-        placeholder="Nationality"
+        placeholder={translate("Nationality")}
         list={listId}
+        autoComplete="off"
+        onFocus={(e) => e.target.select()}
       />
-      <datalist id={listId}>
-        {[...new Set([locale().default_nationality, ...COMMON])].filter(Boolean).map(
-          (n) => (
-            <option key={n} value={n} />
-          ),
-        )}
-      </datalist>
+      <NationalityList id={listId} />
       <Button
         variant="outline"
         className="!px-2 !py-1 text-xs"
         disabled={busy || !val.trim()}
         onClick={save}
       >
-        {busy ? "…" : "Save"}
+        {busy ? "…" : translate("Save")}
       </Button>
       <button
         type="button"
@@ -87,7 +81,7 @@ export default function EditableNationality(props: {
       >
         ✕
       </button>
-      {error && <span className="text-xs text-rose-600">{error}</span>}
+      {error && <span className="text-xs text-rose-600">{translate(error)}</span>}
     </span>
   ) : (
     <span className="font-medium">
@@ -96,16 +90,14 @@ export default function EditableNationality(props: {
         type="button"
         className="ml-2 text-xs font-medium text-brand-700 hover:underline print:hidden"
         onClick={startEdit}
-      >
-        edit
-      </button>
+      >{translate("edit")}</button>
     </span>
   )
 
   if (variant === "row") {
     return (
       <div className="flex border-b border-zinc-200 py-1.5 text-sm">
-        <span className="w-40 shrink-0 text-zinc-500">Nationality</span>
+        <span className="w-40 shrink-0 text-zinc-500">{translate("Nationality")}</span>
         {editor}
       </div>
     )

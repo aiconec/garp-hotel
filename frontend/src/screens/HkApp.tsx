@@ -16,10 +16,13 @@ import { asset } from "../lib/asset"
 import Login from "./Login"
 import HkLaundry from "./HkLaundry"
 import { serverError } from "../lib/resource"
-import { cur } from "../lib/money"
-import { useT } from "../lib/i18n"
+import { cur, fmtAmount, fmtMoney, loadLocale, moneyDigits, moneyLocale } from "../lib/money"
+import { typedAmount } from "../lib/typedAmount"
+import { useT, t as translate } from "../lib/i18n"
+import { hasPerm } from "../lib/can"
 import GuidedTours from "../tours/GuidedTours"
 import { startTour } from "../tours/events"
+
 
 /** The housekeeper's phone app - big targets, one thumb, zero training. */
 
@@ -42,6 +45,9 @@ interface HkTask {
   overdue: boolean
   media: string[]
 }
+
+// who may pass an inspection or verify a clean - the server enforces the same rule
+const SUPERVISOR_ROLES = ["Housekeeping Supervisor", "Front Desk", "Hotel Admin", "System Manager", "Hotel Agent"]
 
 const isVideo = (url: string) => /\.(mp4|mov|webm|m4v|3gp|avi)$/i.test(url)
 
@@ -68,23 +74,35 @@ const hkTone: Record<HkRoom["housekeeping_status"], string> = {
 }
 
 export default function HkApp() {
-  const { t } = useT()
+  const { t, tn } = useT()
   const [auth, setAuth] = useState<"loading" | "anon" | "ok">("loading")
   const [me, setMe] = useState<WhoAmI | null>(null)
+  const [supervisor, setSupervisor] = useState(false)
+  // a refused action (taken by someone else, not allowed…) - shown, never swallowed
+  const [notice, setNotice] = useState<string | null>(null)
+  const [logErr, setLogErr] = useState<string | null>(null)
   const [data, setData] = useState<{ tasks: HkTask[]; rooms: HkRoom[] } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [view, setView] = useState<"mine" | "pool" | "rooms" | "laundry">("mine")
   const [rejecting, setRejecting] = useState<string | null>(null)
+  // a supervisor failing an inspection says why (kamra.housekeeping.hk_fail_inspection)
+  const [failing, setFailing] = useState<string | null>(null)
   const [reason, setReason] = useState("")
   const [logItem, setLogItem] = useState<{ desc: string; condition: string; room: string } | null>(null)
   const [logMsg, setLogMsg] = useState<string | null>(null)
   const [charge, setCharge] = useState<{ room: string; num: string; type: string; desc: string; amount: string } | null>(null)
   const [chargeMsg, setChargeMsg] = useState<string | null>(null)
+  // "15.000" is fifteen thousand where the property writes it so
+  const chargeAmount = charge ? typedAmount(charge.amount, moneyLocale(), Math.min(moneyDigits(), 3)) : null
 
   const checkAuth = () =>
     whoami()
       .then((w) => {
         setMe(w.user === "Guest" ? null : w)
+        setSupervisor(
+          w.user === "Administrator" ||
+            hasPerm(w.can ?? null, w.roles ?? [], "Housekeeping Task", "supervise", SUPERVISOR_ROLES),
+        )
         setAuth(w.user === "Guest" ? "anon" : "ok")
       })
       .catch((e) => {
@@ -111,11 +129,25 @@ export default function HkApp() {
     return () => { unsub(); clearInterval(t) }
   }, [auth, load])
 
+  // this screen sits outside the app shell, so it loads the property's
+  // currency and number format itself (a phone that never opened the desk has none)
+  const [, setNumberFormat] = useState("")
+  useEffect(() => {
+    if (auth === "ok") void loadLocale().then((l) => setNumberFormat(l.locale))
+  }, [auth])
+
   async function run(task: string, method: string, params: Record<string, unknown> = {}) {
     setBusy(task)
+    setNotice(null)
     try {
       await call(method, { task, ...params })
       load()
+      return true
+    } catch (e) {
+      // e.g. "Already taken by …" - say so, and refresh so the card moves on
+      setNotice(serverError(e))
+      load()
+      return false
     } finally {
       setBusy(null)
     }
@@ -139,7 +171,7 @@ export default function HkApp() {
 
   // remove a photo/video from the task
   async function removeMedia(task: string, url: string) {
-    if (!confirm("Remove this photo/video?")) return
+    if (!confirm(translate("Remove this photo/video?"))) return
     setBusy(task)
     try {
       await call("kamra.api.hk_delete_media", { task, file_url: url })
@@ -221,7 +253,8 @@ export default function HkApp() {
               <button
                 disabled={busy === task.name}
                 onClick={() =>
-                  run(task.name, "kamra.api.hk_reject_task", { reason }).then(() => {
+                  run(task.name, "kamra.api.hk_reject_task", { reason }).then((ok) => {
+                    if (!ok) return
                     setRejecting(null)
                     setReason("")
                   })
@@ -295,7 +328,7 @@ export default function HkApp() {
               {(task.media ?? []).length ? t("Add another photo / video") : t("Add photo / video")}
               <input
                 type="file"
-                accept="image/*,video/*"
+                accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm"
                 capture="environment"
                 multiple
                 hidden
@@ -321,14 +354,67 @@ export default function HkApp() {
                 {t("In progress…")}
               </span>
             )}
-            <button
-              disabled={busy === task.name}
-              onClick={() => run(task.name, "kamra.api.hk_update_task", { status: "Done" })}
-              className="flex-1 rounded-xl bg-brand-600 py-3 text-base font-semibold text-white active:bg-brand-700"
-            >
-              {t("Done ✓")}
-            </button>
+            {task.task_type === "Inspection" && supervisor ? (
+              <button
+                disabled={busy === task.name}
+                onClick={() => { setFailing(task.name); setReason("") }}
+                className="flex-1 rounded-xl border border-rose-300 py-3 text-base font-semibold text-rose-700 active:bg-rose-50"
+              >
+                {t("Fail")}
+              </button>
+            ) : null}
+            {task.task_type === "Inspection" ? (
+              // an inspection is passed (room → Inspected / Ready), not "done"
+              <button
+                disabled={busy === task.name || !supervisor}
+                title={(supervisor ? undefined : t("A supervisor passes the inspection"))}
+                onClick={() => run(task.name, "kamra.api.hk_update_task", { status: "Verified" })}
+                className="flex-1 rounded-xl bg-sky-600 py-3 text-base font-semibold text-white active:bg-sky-700 disabled:opacity-50"
+              >
+                {supervisor ? t("Pass inspection ✓") : t("Supervisor passes")}
+              </button>
+            ) : (
+              <button
+                disabled={busy === task.name}
+                onClick={() => run(task.name, "kamra.api.hk_update_task", { status: "Done" })}
+                className="flex-1 rounded-xl bg-brand-600 py-3 text-base font-semibold text-white active:bg-brand-700"
+              >
+                {t("Done ✓")}
+              </button>
+            )}
           </div>
+          {failing === task.name && (
+            <div className="mt-2 space-y-2">
+              <input
+                autoFocus
+                className="w-full rounded-xl border border-zinc-300 px-3 py-2.5 text-base"
+                placeholder={t("What failed (required)")}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <div className="flex gap-2">
+                <button
+                  className="flex-1 rounded-xl border border-zinc-300 py-3 text-base font-semibold text-zinc-600"
+                  onClick={() => { setFailing(null); setReason("") }}
+                >
+                  {t("Keep")}
+                </button>
+                <button
+                  disabled={busy === task.name || !reason.trim()}
+                  onClick={() =>
+                    run(task.name, "kamra.housekeeping.hk_fail_inspection", { reason: reason.trim() }).then((ok) => {
+                      if (!ok) return
+                      setFailing(null)
+                      setReason("")
+                    })
+                  }
+                  className="flex-1 rounded-xl bg-rose-600 py-3 text-base font-semibold text-white disabled:opacity-50"
+                >
+                  {t("Fail and re-clean")}
+                </button>
+              </div>
+            </div>
+          )}
         </>
       )}
     </li>
@@ -344,7 +430,7 @@ export default function HkApp() {
             <GraduationCap className="size-5 text-zinc-400" />
           </button>
           <button
-            onClick={() => { setLogItem({ desc: "", condition: "Found", room: "" }); setLogMsg(null) }}
+            onClick={() => { setLogItem({ desc: "", condition: "Found", room: "" }); setLogMsg(null); setLogErr(null) }}
             aria-label={t("Log a lost or found item")}
             data-tour="hk-lost"
           >
@@ -363,13 +449,21 @@ export default function HkApp() {
       </header>
 
       <main className="mx-auto max-w-lg px-3 py-4">
+        {notice && (
+          <div
+            role="alert"
+            className="mb-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800"
+          >
+            <span className="flex-1">{notice}</span>
+            <button onClick={() => setNotice(null)} aria-label={t("Dismiss")}>
+              <X className="size-4" />
+            </button>
+          </div>
+        )}
         {view === "mine" && (
           <>
             <p className="mb-3 px-1 text-sm text-zinc-500">
-              {t("{n} task{s} for you - arrivals first", {
-                n: mine.length,
-                s: mine.length === 1 ? "" : "s",
-              })}
+              {tn(mine.length, "{n} task for you - arrivals first", "{n} tasks for you - arrivals first")}
             </p>
             <ul className="space-y-3">
               {mine.map((task) => <TaskCard key={task.name} task={task} />)}
@@ -419,7 +513,7 @@ export default function HkApp() {
                 )}
               >
                 {r.vip ? (
-                  <Star className="absolute right-1.5 top-1.5 size-3.5 fill-amber-400 text-amber-400" aria-label="VIP" />
+                  <Star className="absolute right-1.5 top-1.5 size-3.5 fill-amber-400 text-amber-400" aria-label={translate("VIP")} />
                 ) : null}
                 <div className="flex items-center justify-center gap-1 text-xl font-bold">
                   {r.room_number}
@@ -433,12 +527,12 @@ export default function HkApp() {
                 <div className="mt-1 flex items-center justify-center gap-1">
                   {r.arrival_today && (
                     <span className="inline-flex items-center gap-0.5 text-[9px] font-medium">
-                      <Plane className="size-3" aria-label="Arrival today" />
+                      <Plane className="size-3" aria-label={translate("Arrival today")} />
                       {r.eta || ""}
                     </span>
                   )}
                   {r.departure_today ? (
-                    <Clock className="size-3" aria-label="Departure today" />
+                    <Clock className="size-3" aria-label={translate("Departure today")} />
                   ) : null}
                 </div>
               </button>
@@ -472,7 +566,7 @@ export default function HkApp() {
               view === key ? "text-brand-700" : "text-zinc-400",
             )}
           >
-            {label}
+            {translate(label)}
           </button>
         ))}
       </nav>
@@ -534,6 +628,11 @@ export default function HkApp() {
                     <option key={r.name} value={r.name}>{r.room_number}</option>
                   ))}
                 </select>
+                {logErr && (
+                  <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2.5 text-sm text-rose-800">
+                    {logErr}
+                  </p>
+                )}
                 <div className="flex gap-2">
                   <button
                     className="flex-1 rounded-xl border border-zinc-300 py-3 text-base font-semibold text-zinc-600"
@@ -546,6 +645,7 @@ export default function HkApp() {
                     className="flex-1 rounded-xl bg-brand-600 py-3 text-base font-semibold text-white disabled:opacity-50"
                     onClick={async () => {
                       setBusy("log")
+                      setLogErr(null)
                       try {
                         await call("kamra.api.hk_log_item", {
                           property: getCurrentProperty(),
@@ -557,6 +657,8 @@ export default function HkApp() {
                           condition: logItem.condition.toLowerCase(),
                           desc: logItem.desc.trim(),
                         }))
+                      } catch (e) {
+                        setLogErr(serverError(e))
                       } finally {
                         setBusy(null)
                       }
@@ -591,9 +693,7 @@ export default function HkApp() {
                 <button
                   className="w-full rounded-xl bg-brand-600 py-3 text-base font-semibold text-white"
                   onClick={() => setCharge(null)}
-                >
-                  Done
-                </button>
+                >{translate("Done")}</button>
               </div>
             ) : (
               <div className="space-y-3">
@@ -615,7 +715,7 @@ export default function HkApp() {
                 </div>
                 <input
                   className="w-full rounded-xl border border-zinc-300 px-3 py-3 text-base"
-                  placeholder={charge.type === "Minibar" ? t("e.g. 2 cola, 1 water") : t("e.g. 3 shirts pressed")}
+                  placeholder={(charge.type === "Minibar" ? t("e.g. 2 cola, 1 water") : t("e.g. 3 shirts pressed"))}
                   value={charge.desc}
                   autoFocus
                   onChange={(e) => setCharge({ ...charge, desc: e.target.value })}
@@ -623,10 +723,15 @@ export default function HkApp() {
                 <input
                   className="w-full rounded-xl border border-zinc-300 px-3 py-3 text-base"
                   placeholder={t("Amount {cur}", { cur: cur() })}
-                  inputMode="numeric"
+                  inputMode={moneyDigits() > 0 ? "decimal" : "numeric"}
                   value={charge.amount}
                   onChange={(e) => setCharge({ ...charge, amount: e.target.value })}
                 />
+                {charge.amount.trim() !== "" && chargeAmount === null && (
+                  <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2.5 text-sm text-rose-800">
+                    {t("Check the amount. Type it like {example}.", { example: fmtAmount(15000) })}
+                  </p>
+                )}
                 <div className="flex gap-2">
                   <button
                     className="flex-1 rounded-xl border border-zinc-300 py-3 text-base font-semibold text-zinc-600"
@@ -635,7 +740,7 @@ export default function HkApp() {
                     {t("Cancel")}
                   </button>
                   <button
-                    disabled={!charge.desc.trim() || !Number(charge.amount) || busy === "charge"}
+                    disabled={!charge.desc.trim() || chargeAmount === null || busy === "charge"}
                     className="flex-1 rounded-xl bg-brand-600 py-3 text-base font-semibold text-white disabled:opacity-50"
                     onClick={async () => {
                       setBusy("charge")
@@ -644,10 +749,10 @@ export default function HkApp() {
                           room: charge.room,
                           charge_type: charge.type,
                           description: charge.desc.trim(),
-                          amount: Number(charge.amount),
+                          amount: chargeAmount,
                         })
                         setChargeMsg(t("Posted {amount} {type} to room {num}.", {
-                          amount: `${cur()}${charge.amount}`,
+                          amount: fmtMoney(chargeAmount),
                           type: charge.type.toLowerCase(),
                           num: charge.num,
                         }))
@@ -659,7 +764,7 @@ export default function HkApp() {
                       }
                     }}
                   >
-                    {t("Post {amount}", { amount: `${cur()}${charge.amount || "0"}` })}
+                    {t("Post {amount}", { amount: chargeAmount === null ? `${cur()}0` : fmtMoney(chargeAmount) })}
                   </button>
                 </div>
               </div>
@@ -672,6 +777,7 @@ export default function HkApp() {
         <GuidedTours
           user={me.full_name || me.user}
           roles={me.roles}
+          can={me.can ?? null}
           canBook={false}
           multiProperty={false}
           kiosk={false}

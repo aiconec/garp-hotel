@@ -13,7 +13,7 @@ can be layered on top, but the hotel is never blocked on a model being up."""
 
 import frappe
 
-from kamra.authz import require_roles
+from kamra.authz import require_perm
 
 # free-text preference cues -> how they score a candidate room
 _VIEW_WORDS = ("view", "lake", "sea", "ocean", "pool", "garden", "city",
@@ -22,6 +22,7 @@ _HIGH_WORDS = ("high floor", "higher floor", "top floor", "upper floor",
                "upper", "highest")
 _LOW_WORDS = ("ground floor", "low floor", "lower floor", "ground-floor",
               "no stairs", "accessible")
+_ACCESS_WORDS = ("accessible", "wheelchair", "disabled access", "mobility")
 _BED_WORDS = ("king", "queen", "twin", "double", "single")
 _QUIET_WORDS = ("quiet", "corner", "away from", "peaceful", "no noise")
 
@@ -30,8 +31,8 @@ def _room_pool(property: str):
 	"""Every room with the attributes allocation cares about, keyed by name."""
 	rooms = frappe.db.sql(
 		"""
-		SELECT r.name, r.room_number, r.floor, r.room_type,
-		       rt.room_type_name, rt.room_view, rt.bed_type
+		SELECT r.name, r.room_number, r.floor, r.room_type, r.accessible,
+		       r.connects_to, rt.room_type_name, rt.room_view, rt.bed_type
 		FROM `tabRoom` r
 		LEFT JOIN `tabRoom Type` rt ON rt.name = r.room_type
 		WHERE r.property = %(p)s
@@ -67,6 +68,10 @@ def _score(prefs: str, vip: bool, room: dict, max_floor, min_floor):
 		score += 2
 		why.append("ground floor")
 
+	if room.get("accessible") and any(w in p for w in _ACCESS_WORDS):
+		score += 3
+		why.append("accessible room")
+
 	bed = (room.get("bed_type") or "").lower()
 	for w in _BED_WORDS:
 		if w in p and w in bed:
@@ -88,7 +93,7 @@ def _score(prefs: str, vip: bool, room: dict, max_floor, min_floor):
 
 
 @frappe.whitelist()
-@require_roles("Front Desk", "Revenue Manager", "Hotel Agent")
+@require_perm("Reservation", "plan_stays")
 def suggest_allocation(property: str, date: str | None = None):
 	"""Propose a room for every unassigned arrival on `date`. No mutation."""
 	from frappe.utils import nowdate
@@ -102,7 +107,7 @@ def suggest_allocation(property: str, date: str | None = None):
 		         "check_in_date": d, "room": ("in", ["", None])},
 		fields=["name", "guest", "guest_name", "room_type", "check_in_date",
 		        "check_out_date", "special_requests", "group_booking",
-		        "is_day_use"],
+		        "is_day_use", "needs_accessible", "needs_connecting"],
 		order_by="booking_type desc, creation asc")
 
 	# batch the guest lookups (vip + notes)
@@ -118,11 +123,25 @@ def suggest_allocation(property: str, date: str | None = None):
 	taken: set[str] = set()
 	proposals, unfittable = [], []
 
-	for a in arrivals:
+	def free_for(a):
+		# the room is wanted today: one whose guest has not checked out yet
+		# is not on offer (ready_now), even on that guest's departure date
 		free = available_rooms(property, a.room_type, a.check_in_date,
-		                       a.check_out_date, group_booking=a.group_booking)
+		                       a.check_out_date, group_booking=a.group_booking,
+		                       ready_now=1)
 		cands = [by_name[r["name"]] for r in free
 		         if r["name"] in by_name and r["name"] not in taken]
+		if a.needs_accessible:
+			# a need, not a wish: only accessible rooms, when there is one
+			cands = [r for r in cands if r.accessible] or cands
+		return cands
+
+	paired = _connecting_pairs(arrivals, free_for, taken)
+	for a in arrivals:
+		cands = free_for(a)
+		if a.name in paired:
+			room, partner = paired[a.name]
+			cands = [room] + [r for r in cands if r.name != room.name]
 		if not cands:
 			unfittable.append({"reservation": a.name, "guest_name": a.guest_name,
 			                   "room_type": a.room_type,
@@ -143,6 +162,12 @@ def suggest_allocation(property: str, date: str | None = None):
 			key=lambda x: (x[0][0], -(_as_int(x[1].get("room_number")) or 0)),
 			reverse=True)
 		(best_score, why), room = scored[0]
+		if a.name in paired:
+			room, partner = paired[a.name]
+			best_score, why = _score(prefs, vip, room, cmax, cmin)
+			why = [f"connects to {partner}"] + why
+		if a.needs_accessible and not room.accessible:
+			why = ["no accessible room free"] + why
 		taken.add(room.name)
 
 		# a real choice (>1 candidate) or a preference/VIP match => needs a look
@@ -163,29 +188,91 @@ def suggest_allocation(property: str, date: str | None = None):
 	return {"date": str(d), "proposals": proposals, "unfittable": unfittable}
 
 
+def _connecting_pairs(arrivals, free_for, taken: set[str]) -> dict:
+	"""Stays that asked for connecting rooms (#536), two at a time within a
+	group booking (or the same guest): give each pair two free rooms that
+	connect, one of each stay's type. Returns {reservation: (room, partner
+	room number)}; a pair with no connecting rooms free is left to the
+	normal pick. The rooms are marked taken."""
+	out: dict = {}
+	waiting: dict[str, list] = {}
+	for a in arrivals:
+		if a.needs_connecting:
+			waiting.setdefault(a.group_booking or a.guest or a.name, []).append(a)
+	for stays in waiting.values():
+		for a, b in zip(stays[::2], stays[1::2]):  # noqa: B905 - an odd one out stays unpaired
+			b_free = {r.name: r for r in free_for(b)}
+			pair = next(((ra, b_free[ra.connects_to]) for ra in free_for(a)
+			             if ra.connects_to in b_free and ra.connects_to != ra.name), None)
+			if not pair:
+				continue
+			ra, rb = pair
+			out[a.name] = (ra, rb.room_number)
+			out[b.name] = (rb, ra.room_number)
+			taken.update((ra.name, rb.name))
+	return out
+
+
 @frappe.whitelist(methods=["POST"])
-@require_roles("Front Desk", "Revenue Manager", "Hotel Agent")
+@require_perm("Reservation", "plan_stays")
 def apply_allocation(property: str, assignments):
-	"""Assign the proposed rooms - run by a person from the tape chart, on their
-	own authority. Each assignment is recorded in the action log."""
+	"""Assign the proposed rooms - run by a person from the tape chart, or by
+	an AI client on their behalf. Every pair is checked again before it is
+	written: the stay is a confirmed one at this property still without a
+	room, and the room is of the booked type and free and ready for those
+	nights (the same available_rooms rule the suggestion used). Pairs that
+	fail are returned in `skipped` with the reason. A pair already in place
+	is skipped too, so repeating the call changes nothing. Each assignment is
+	recorded in the action log."""
 	if isinstance(assignments, str):
 		assignments = frappe.parse_json(assignments)
 
+	from kamra.api import available_rooms
 	from kamra.savings import log_action
-	executed = []
-	for a in assignments:
+	executed, skipped = [], []
+	taken: set[str] = set()
+	for a in assignments or []:
 		res, room = a.get("reservation"), a.get("room") or a.get("suggested_room")
 		if not (res and room):
+			skipped.append({"reservation": res, "room": room,
+			                "reason": "Needs a reservation and a room"})
 			continue
-		doc = frappe.db.get_value("Reservation", res, ["room", "status"],
-		                          as_dict=True)
-		if not doc or doc.status not in ("Confirmed", "Checked In"):
+		doc = frappe.db.get_value(
+			"Reservation", res,
+			["property", "room", "status", "room_type", "check_in_date",
+			 "check_out_date", "group_booking"], as_dict=True)
+		why = None
+		if not doc or doc.property != property:
+			why = "Not a booking at this property"
+		elif doc.room == room:
+			why = "Already in that room"
+		elif doc.status != "Confirmed":
+			why = f"The stay is {doc.status}, not waiting for arrival"
+		elif doc.room:
+			why = "The stay already has a room; use a room move to change it"
+		elif room in taken:
+			why = "That room was just given to another arrival"
+		else:
+			r = frappe.db.get_value("Room", room, ["property", "room_type"], as_dict=True)
+			if not r or r.property != property:
+				why = "Not a room at this property"
+			elif r.room_type != doc.room_type:
+				why = "That room is another type; use a room move so the price is shown first"
+			else:
+				free = available_rooms(property, doc.room_type, doc.check_in_date,
+				                       doc.check_out_date, group_booking=doc.group_booking,
+				                       ready_now=1)
+				if room not in {f["name"] for f in free}:
+					why = "That room is no longer free or ready for these nights"
+		if why:
+			skipped.append({"reservation": res, "room": room, "reason": why})
 			continue
 		frappe.db.set_value("Reservation", res, "room", room)
+		taken.add(room)
 		log_action("allocate_room", "Reservation", res, property,
 		           minutes_saved=2,
 		           rationale=f"→ room {room}. {a.get('why') or ''}".strip())
 		executed.append({"reservation": res, "room": room})
 
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- persists the completed operation before returning to an external/public caller; reviewed as intentional
-	return {"executed": executed}
+	return {"executed": executed, "skipped": skipped}

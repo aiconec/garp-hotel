@@ -31,6 +31,13 @@ class ChannelManagerConnection(Document):
 		if not (self.is_new() or self.has_value_changed("endpoint")
 		        or self.has_value_changed("provider")):
 			return
+		# the stored API key is sent there: moving it needs configure
+		if not self.is_new() and self.has_value_changed("endpoint") \
+				and not self.flags.ignore_permissions \
+				and not frappe.has_permission(self.doctype, "configure",
+				                              ignore_share_permissions=True):
+			frappe.throw("Changing the API endpoint needs the configure permission.",
+			             frappe.PermissionError)
 		from kamra.channels.transport import ChannelHTTPError, check_endpoint
 		try:
 			self.endpoint = check_endpoint(self.provider, self.endpoint)

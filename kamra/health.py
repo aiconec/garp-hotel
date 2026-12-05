@@ -19,7 +19,7 @@ import frappe
 from frappe.utils import add_to_date, cint, get_datetime, now_datetime
 
 from kamra import __version__ as KAMRA_VERSION
-from kamra.authz import require_roles
+from kamra.authz import require_perm, require_roles
 
 # BizConnect.id Hotel: update checks follow our fork, not upstream Kamra releases.
 GITHUB_REPO = "aiconec/garp-hotel"
@@ -329,7 +329,7 @@ def poll_github_releases():
 
 
 @frappe.whitelist()
-@require_roles("Hotel Admin", "System Manager", "Administrator")
+@require_perm("Property", "configure")
 def update_nag():
 	"""Lightweight check for the in-app update banner (admins only)."""
 	# Shared playground installs are not upgradable by the visitor.
@@ -362,7 +362,7 @@ def update_nag():
 
 
 @frappe.whitelist()
-@require_roles("Hotel Admin", "System Manager", "Administrator")
+@require_perm("Property", "configure")
 def dismiss_update_nag(tag: str, snooze_days: int = 0):
 	"""Hide the nag for this release.
 
@@ -384,8 +384,30 @@ def dismiss_update_nag(tag: str, snooze_days: int = 0):
 	return {"ok": True, "dismissed": payload}
 
 
+@frappe.whitelist(methods=["POST"])
+@require_roles("System Manager", "Administrator")
+def take_site_backup(with_files: int = 1):
+	"""Full site backup before an update. Hard rule: operators (and
+	`deploy/update-bench.sh` / `install.sh update`) must succeed here
+	before migrate. Returns the archive paths under private/backups."""
+	from frappe.utils.backups import new_backup
+
+	backup = new_backup(ignore_files=not cint(with_files))
+	# new_backup returns a BackupGenerator; expose the paths Desk lists.
+	paths = {
+		"database": getattr(backup, "backup_path_db", None),
+		"public_files": getattr(backup, "backup_path_files", None),
+		"private_files": getattr(backup, "backup_path_private_files", None),
+		"config": getattr(backup, "backup_path_conf", None),
+		"site": frappe.local.site,
+		"with_files": bool(cint(with_files)),
+	}
+	frappe.logger("kamra").info(f"take_site_backup ok site={paths['site']}")
+	return paths
+
+
 @frappe.whitelist()
-@require_roles("Hotel Admin", "System Manager", "Administrator")
+@require_perm("Property", "configure")
 def system_health(refresh: int = 0):
 	"""Admin diagnostics: version vs GitHub + site component checks."""
 	if cint(refresh):

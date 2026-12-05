@@ -12,6 +12,7 @@
   "reservation",
   "guest",
   "guest_name",
+  "bill_to_name",
   "column_break_a",
   "status",
   "folio_type",
@@ -26,6 +27,7 @@
   "sb_totals",
   "charges_total",
   "tax_total",
+  "rounding_adjustment",
   "column_break_b",
   "grand_total",
   "payments_total",
@@ -47,14 +49,13 @@
    "fieldtype": "Link",
    "label": "Reservation",
    "options": "Reservation",
-   "reqd": 1
+   "description": "Empty on an Account folio (an invoice raised on a company's AR account, not a stay)."
   },
   {
    "fieldname": "guest",
    "fieldtype": "Link",
    "label": "Guest",
-   "options": "Guest",
-   "reqd": 1
+   "options": "Guest"
   },
   {
    "fetch_from": "guest.full_name",
@@ -63,6 +64,13 @@
    "in_list_view": 1,
    "label": "Guest Name",
    "read_only": 1
+  },
+  {
+   "fieldname": "bill_to_name",
+   "fieldtype": "Data",
+   "label": "Bill To Name",
+   "read_only": 1,
+   "description": "Set on a separate guest bill: the invoice is made out to this name, not the company."
   },
   {
    "fieldname": "column_break_a",
@@ -139,6 +147,13 @@
    "read_only": 1
   },
   {
+   "description": "Rounds the bill to the currency's smallest unit. Outside the tax base.",
+   "fieldname": "rounding_adjustment",
+   "fieldtype": "Currency",
+   "label": "Rounding",
+   "read_only": 1
+  },
+  {
    "fieldname": "column_break_b",
    "fieldtype": "Column Break",
    "label": "Column Break B"
@@ -167,7 +182,7 @@
    "fieldname": "folio_type",
    "fieldtype": "Select",
    "label": "Folio Type",
-   "options": "Guest\nExtra\nCompany\nGroup"
+   "options": "Guest\nExtra\nCompany\nGroup\nAccount"
   },
   {
    "fieldname": "payment_link_url",
@@ -188,7 +203,7 @@
    "read_only": 1
   },
   {
-   "description": "Set on the group master folio \u2014 collects company-payable charges across every reservation of the group.",
+   "description": "Set on the group master folio — collects company-payable charges across every reservation of the group.",
    "fieldname": "group_booking",
    "fieldtype": "Link",
    "label": "Group Booking",
@@ -198,7 +213,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-09-28 20:00:00.000000",
+ "modified": "2026-10-31 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Folio",
@@ -215,18 +230,35 @@
    "report": 1,
    "role": "System Manager",
    "share": 1,
-   "write": 1
+   "write": 1,
+   "audit_voids": 1,
+   "bill": 1,
+   "find_invoices": 1,
+   "issue_credit_note": 1,
+   "post_from_pos": 1,
+   "view_folio": 1,
+   "approve": 1,
+   "handle_allowances": 1,
+   "correct_charges": 1
   },
   {
    "create": 1,
-   "delete": 1,
    "email": 1,
    "print": 1,
    "read": 1,
    "report": 1,
    "role": "Hotel Admin",
    "share": 1,
-   "write": 1
+   "write": 1,
+   "audit_voids": 1,
+   "bill": 1,
+   "find_invoices": 1,
+   "issue_credit_note": 1,
+   "post_from_pos": 1,
+   "view_folio": 1,
+   "approve": 1,
+   "handle_allowances": 1,
+   "correct_charges": 1
   },
   {
    "create": 1,
@@ -235,17 +267,28 @@
    "read": 1,
    "report": 1,
    "role": "Front Desk",
-   "write": 1
+   "write": 1,
+   "bill": 1,
+   "find_invoices": 1,
+   "view_folio": 1,
+   "handle_allowances": 1
   },
   {
    "create": 1,
-   "delete": 1,
    "email": 1,
    "print": 1,
    "read": 1,
    "report": 1,
    "role": "Finance",
-   "write": 1
+   "write": 1,
+   "audit_voids": 1,
+   "bill": 1,
+   "find_invoices": 1,
+   "issue_credit_note": 1,
+   "view_folio": 1,
+   "approve": 1,
+   "handle_allowances": 1,
+   "correct_charges": 1
   },
   {
    "create": 1,
@@ -254,7 +297,29 @@
    "read": 1,
    "report": 1,
    "role": "Hotel Agent",
-   "write": 1
+   "write": 1,
+   "bill": 1,
+   "find_invoices": 1,
+   "issue_credit_note": 1,
+   "post_from_pos": 1,
+   "view_folio": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "role": "Night Auditor",
+   "view_folio": 1
+  },
+  {
+   "role": "Revenue Manager",
+   "find_invoices": 1,
+   "select": 1
+  },
+  {
+   "role": "POS Integrator",
+   "post_from_pos": 1,
+   "select": 1
   }
  ],
  "row_format": "Dynamic",

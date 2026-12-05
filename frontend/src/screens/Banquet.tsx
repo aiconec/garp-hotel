@@ -20,6 +20,7 @@ import {
 import {
   banquet,
   type AvailabilityVenue,
+  type EquipmentCalendar,
   type BanquetPipeline,
   type FunctionStatus,
   type ReminderRow,
@@ -45,9 +46,10 @@ import {
   STATUSES,
   today,
 } from "./banquet/shared"
-import { useT } from "../lib/i18n"
+import { useT, t as translate } from "../lib/i18n"
 
-type Tab = "today" | "pipeline" | "functions"
+
+type Tab = "today" | "pipeline" | "functions" | "equipment"
 
 interface FunctionRow extends Row {
   customer_name: string
@@ -63,7 +65,15 @@ interface FunctionRow extends Row {
   follow_up_date: string | null
   company: string | null
   sales_owner: string | null
+  quote_sent_on: string | null
+  quote_emailed_on: string | null
+  customer_confirm_outcome: string | null
 }
+
+/** A quote has gone out and the guest hasn't answered yet. */
+const awaiting = (r: FunctionRow) =>
+  (r.status === "Enquiry" || r.status === "Tentative") &&
+  !!(r.quote_emailed_on || r.quote_sent_on) && !r.customer_confirm_outcome
 
 export default function Banquet() {
   const { t } = useT()
@@ -72,6 +82,9 @@ export default function Banquet() {
   const [error, setError] = useState<string | null>(null)
   const [reminders, setReminders] = useState<ReminderRow[] | null>(null)
   const [pipeline, setPipeline] = useState<BanquetPipeline | null>(null)
+  // "" = the next six months from the 1st
+  const [fromDate, setFromDate] = useState("")
+  const [toDate, setToDate] = useState("")
   const [rows, setRows] = useState<FunctionRow[] | null>(null)
   const [query, setQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("")
@@ -96,10 +109,6 @@ export default function Banquet() {
       .reminders(60)
       .then((r) => setReminders(r.functions))
       .catch((e) => setError(serverError(e)))
-    banquet
-      .pipeline({ months: 6 })
-      .then(setPipeline)
-      .catch((e) => setError(serverError(e)))
     listResource("Venue Booking", {
       fields: [
         "name",
@@ -116,6 +125,9 @@ export default function Banquet() {
         "follow_up_date",
         "company",
         "sales_owner",
+        "quote_sent_on",
+        "quote_emailed_on",
+        "customer_confirm_outcome",
       ],
       orderBy: "event_date asc",
       limit: 300,
@@ -124,12 +136,18 @@ export default function Banquet() {
       .catch((e) => setError(serverError(e)))
   }, [])
   useEffect(load, [load])
+  useEffect(() => {
+    banquet
+      .pipeline(fromDate && toDate ? { from_date: fromDate, to_date: toDate } : { months: 6 })
+      .then(setPipeline)
+      .catch((e) => setError(serverError(e)))
+  }, [fromDate, toDate])
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
     return (rows ?? []).filter(
       (r) =>
-        (!statusFilter || r.status === statusFilter) &&
+        (!statusFilter || (statusFilter === "awaiting" ? awaiting(r) : r.status === statusFilter)) &&
         (!q ||
           r.customer_name?.toLowerCase().includes(q) ||
           r.name.toLowerCase().includes(q) ||
@@ -178,7 +196,9 @@ export default function Banquet() {
           <Stat
             label={t("Still in play")}
             value={inr(pipeline.totals.pipeline_value)}
-            sub={t("Enquiries and tentative holds")}
+            sub={pipeline.totals.weighted_value != null
+              ? t("Enquiries and tentative holds · {v} weighted", { v: inr(pipeline.totals.weighted_value) })
+              : t("Enquiries and tentative holds")}
             tone="text-amber-700"
           />
           <Stat
@@ -205,6 +225,7 @@ export default function Banquet() {
             ["today", t("Needs chasing{urgent}", { urgent: urgent.length ? ` (${urgent.length})` : "" })],
             ["pipeline", t("Month by month")],
             ["functions", t("All functions")],
+            ["equipment", t("Equipment")],
           ] as [Tab, string][]
         ).map(([id, label]) => (
           <button
@@ -217,7 +238,7 @@ export default function Banquet() {
                 : "border-transparent text-zinc-500 hover:text-zinc-800")
             }
           >
-            {label}
+            {translate(label)}
           </button>
         ))}
       </div>
@@ -229,7 +250,29 @@ export default function Banquet() {
         />
       )}
 
-      {tab === "pipeline" && <PipelineBoard data={pipeline} />}
+      {tab === "pipeline" && (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="date"
+              aria-label={t("From")}
+              className="rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+            />
+            <span className="text-sm text-zinc-400">→</span>
+            <input
+              type="date"
+              aria-label={t("To")}
+              className="rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
+              value={toDate}
+              min={fromDate || undefined}
+              onChange={(e) => setToDate(e.target.value)}
+            />
+          </div>
+          <PipelineBoard data={pipeline} />
+        </>
+      )}
 
       {tab === "functions" && (
         <Card>
@@ -251,8 +294,9 @@ export default function Banquet() {
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
                 <option value="">{t("All statuses")}</option>
+                <option value="awaiting">{t("Awaiting guest response")}</option>
                 {STATUSES.map((s) => (
-                  <option key={s}>{s}</option>
+                  <option key={s} value={s}>{translate(s)}</option>
                 ))}
               </select>
             </div>
@@ -276,7 +320,8 @@ export default function Banquet() {
                       <th className="py-2 pr-3 text-right font-medium">{t("Pax")}</th>
                       <th className="py-2 pr-3 text-right font-medium">{t("Value")}</th>
                       <th className="py-2 pr-3 text-right font-medium">{t("Due")}</th>
-                      <th className="py-2 font-medium">{t("Status")}</th>
+                      <th className="py-2 pr-3 font-medium">{t("Status")}</th>
+                      <th className="py-2 font-medium">{t("Guest response")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -304,7 +349,7 @@ export default function Banquet() {
                         </td>
                         <td className="py-2 pr-3 text-zinc-600">{r.venue}</td>
                         <td className="py-2 pr-3 text-zinc-600">
-                          {r.event_type}
+                          {translate(r.event_type)}
                         </td>
                         <td className="py-2 pr-3 text-right tabular-nums">
                           {r.pax_guaranteed || r.attendees || "-"}
@@ -320,8 +365,15 @@ export default function Banquet() {
                         >
                           {inr(r.balance_due)}
                         </td>
-                        <td className="py-2">
+                        <td className="py-2 pr-3">
                           <StatusPill status={r.status} />
+                        </td>
+                        <td className="py-2 text-xs">
+                          {awaiting(r) ? (
+                            <span className="rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800">{t("Awaiting response")}</span>
+                          ) : r.customer_confirm_outcome ? (
+                            <span className="text-zinc-500">{translate(r.customer_confirm_outcome)}</span>
+                          ) : null}
                         </td>
                       </tr>
                     ))}
@@ -332,6 +384,8 @@ export default function Banquet() {
           </CardContent>
         </Card>
       )}
+
+      {tab === "equipment" && <EquipmentBoard onOpen={(fn) => navigate(`/banquet/${encodeURIComponent(fn)}`)} />}
 
       {enquiry && (
         <EnquirySheet
@@ -408,7 +462,7 @@ function RemindersBoard({
                       (a.urgency === "high" ? "text-amber-800" : "text-zinc-500")
                     }
                   >
-                    {a.message}
+                    {translate(a.message)}
                   </li>
                 ))}
               </ul>
@@ -431,7 +485,7 @@ function RemindersBoard({
 /* ── month by month ───────────────────────────────────────────────────── */
 
 function PipelineBoard({ data }: { data: BanquetPipeline | null }) {
-  const { t } = useT()
+  const { t, tn } = useT()
   if (!data) return <Empty>{t("Loading…")}</Empty>
   const peak = Math.max(
     1,
@@ -470,11 +524,7 @@ function PipelineBoard({ data }: { data: BanquetPipeline | null }) {
                       )}
                       <span className="text-zinc-400">
                         {" "}
-                        · {t("{n} function{s} · {pax} pax", {
-                          n: m.count,
-                          s: m.count === 1 ? "" : "s",
-                          pax: m.pax,
-                        })}
+                        · {tn(m.count, "{n} function", "{n} functions")} · {t("{pax} pax", { pax: m.pax })}
                       </span>
                     </span>
                   </div>
@@ -541,7 +591,7 @@ function BreakdownCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
+        <CardTitle>{translate(title)}</CardTitle>
       </CardHeader>
       <CardContent>
         {rows.length === 0 ? (
@@ -559,7 +609,7 @@ function BreakdownCard({
                 </div>
                 <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-100">
                   <div
-                    className="h-full bg-brand-500"
+                    className="h-full bg-brand-600"
                     style={{ width: `${(r.value / peak) * 100}%` }}
                   />
                 </div>
@@ -782,7 +832,7 @@ function EnquirySheet({
           </Field>
           <Field
             label={t("Session")}
-            hint={custom ? undefined : `${from}–${to}`}
+            hint={translate(custom ? undefined : `${from}-${to}`)}
           >
             <Select
               value={form.session}
@@ -827,7 +877,7 @@ function EnquirySheet({
             <p className="text-sm text-zinc-400">{t("Checking…")}</p>
           ) : avail.length === 0 ? (
             <p className="text-sm text-zinc-500">
-              {t("No halls set up for this property yet — add one under Halls & Venues.")}
+              {t("No halls set up for this property yet - add one under Halls & Venues.")}
             </p>
           ) : (
             <div className="grid gap-2 sm:grid-cols-2">
@@ -855,8 +905,8 @@ function EnquirySheet({
                       </span>
                     </div>
                     <div className="mt-0.5 text-xs text-zinc-400">
-                      {v.venue_type} · {t("seats {n}", { n: v.capacity })}
-                      {v.hourly_rate ? ` · ${inr(v.hourly_rate)}/hr` : ""}
+                      {translate(v.venue_type)} · {t("seats {n}", { n: v.capacity })}
+                      {v.hourly_rate ? translate(" · {v0}/hr", { v0: String(inr(v.hourly_rate)) }) : ""}
                     </div>
                     {blocked && (
                       <div className="mt-1 text-xs text-rose-700">
@@ -900,5 +950,75 @@ function EnquirySheet({
         </Field>
       </div>
     </Sheet>
+  )
+}
+
+/* ── equipment calendar (#67) ─────────────────────────────────────────── */
+
+/** Each item the hotel counts (units owned set in the catalogue), day by
+ *  day: what confirmed and tentative functions have on it. A confirmed
+ *  function can't take more than the hotel owns. */
+function EquipmentBoard({ onOpen }: { onOpen: (fn: string) => void }) {
+  const { t } = useT()
+  const [start, setStart] = useState(today())
+  const [data, setData] = useState<EquipmentCalendar | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    banquet.equipmentCalendar(start, 14).then(setData).catch((e) => setError(serverError(e)))
+  }, [start])
+  if (error) return <ErrorNote error={error} />
+  if (!data) return <Empty>{t("Loading…")}</Empty>
+  const days = data.items[0]?.days.map((d) => d.date) ?? []
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("Equipment calendar")}</CardTitle>
+        <input type="date" aria-label={t("From")} className={inputCls + " !w-auto"}
+          value={start} onChange={(e) => setStart(e.target.value || today())} />
+      </CardHeader>
+      <CardContent>
+        {!data.items.length ? (
+          <Empty>{t("No equipment is counted yet - set Units owned on a service in Menus & services.")}</Empty>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-zinc-200 text-left text-zinc-400">
+                  <th className="py-2 pr-3 font-medium">{t("Item")}</th>
+                  {days.map((d) => <th key={d} className="px-1 py-2 text-center font-medium tabular-nums">{d.slice(5)}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((it) => (
+                  <tr key={it.item} className="border-b border-zinc-100">
+                    <td className="py-2 pr-3">
+                      <div className="font-medium">{it.item_name}</div>
+                      <div className="text-zinc-400">{t("{n} owned", { n: it.stock_qty })}</div>
+                    </td>
+                    {it.days.map((d) => {
+                      const used = d.confirmed + d.tentative
+                      return (
+                        <td key={d.date} className="px-1 py-2 text-center">
+                          {used ? (
+                            <button
+                              title={d.functions.map((f) => `${f.customer_name} (${translate(f.status)}) ×${f.qty}`).join("\n")}
+                              onClick={() => d.functions[0] && onOpen(d.functions[0].function)}
+                              className={"rounded px-1.5 py-0.5 tabular-nums " + (d.over
+                                ? "bg-rose-100 text-rose-800"
+                                : used > it.stock_qty ? "bg-amber-100 text-amber-800" : "bg-emerald-50 text-emerald-800")}
+                            >{d.confirmed}{d.tentative ? `+${d.tentative}` : ""}</button>
+                          ) : <span className="text-zinc-300">·</span>}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-2 text-xs text-zinc-400">{t("Confirmed + tentative units booked each day. Amber: tentative holds would need more than you own.")}</p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   )
 }

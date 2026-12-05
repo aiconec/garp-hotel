@@ -98,8 +98,25 @@ def _schema(params: dict) -> dict:
 	return {"type": "object", "properties": params, "required": []}
 
 
+OUT_OF_CREDIT = ("Your AI key is out of credit. Top it up with your provider "
+                 "or change the key in Settings > AI assistant.")
+
+
+def _out_of_credit(status: int | None, body) -> bool:
+	"""The provider refused for money, not for the request: OpenAI's 429
+	insufficient_quota, OpenRouter's 402, Anthropic's "credit balance is
+	too low"."""
+	if status == 402:
+		return True
+	text = json.dumps(body, default=str).lower() if body is not None else ""
+	return any(m in text for m in ("insufficient_quota", "billing", "credit balance"))
+
+
 def _error_text(status: int | None, body) -> str:
-	"""The provider's own error message, never the raw body."""
+	"""The provider's own error message, never the raw body; plain words
+	when the key is out of credit."""
+	if _out_of_credit(status, body):
+		return OUT_OF_CREDIT
 	body = body[0] if isinstance(body, list) and body else body
 	err = body.get("error") if isinstance(body, dict) else None
 	msg = err.get("message") if isinstance(err, dict) else err

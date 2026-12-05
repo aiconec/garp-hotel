@@ -13,6 +13,20 @@ Keep this in sync by re-running it whenever endpoints change; CI-friendly
 (deterministic output).
 """
 
+from __future__ import annotations
+
+
+def _ascii_dashes(text: str) -> str:
+	"""Docs CI rejects Unicode em/en dashes in published markdown."""
+	return (
+		text.replace("\u2014", " - ")
+		.replace("\u2013", "-")
+		.replace(" — ", " - ")
+		.replace("—", " - ")
+		.replace(" – ", " - ")
+		.replace("–", "-")
+	)
+
 import ast
 import json
 import os
@@ -24,18 +38,72 @@ APP = os.path.join(HERE, "..", "kamra")
 # module -> (Postman folder, note)
 MODULES = [
     ("api", "Core (front desk, folios, guests, rooms)", ""),
+    ("booking_requests", "Request to Book (accept / decline)", ""),
     ("pos", "Restaurant POS & kitchen", ""),
+    ("pos_refunds", "POS refunds (money back on a paid outlet bill)",
+     "Refunds need the approve right, or an approver's user and cashier PIN; AI agents are refused. A repeated idempotency_key pays once."),
+    ("onboarding", "Setup checklist (finish setting up a property)", ""),
+    ("rates", "Rates (rate calendar, what moves a rate)", "These explain a price; they never set one. The quote is the only source of a charge."),
+    ("tickets", "Service tickets (assign, resolve, timeline)", ""),
+    ("notifications", "Notification bell (what each department should know)",
+     "Each person sees only the modules their roles open; their own actions are left out."),
+    ("id_scan", "ID scanner (passport strip, Aadhaar QR)", "Read only: turns what a scanner or camera read into guest fields. Nothing is saved."),
+    ("guest_documents", "Guest documents (photo, ID and address proof images)", "Stored privately and served as data URLs to the desk. A property on Verify & Discard keeps no ID images."),
+    ("printing", "Kitchen printers (routing, print stations, print queue)", ""),
     ("laundry", "Laundry (housekeeping)", ""),
+    ("housekeeping", "Housekeeping (room status cases, inspection pass rate)", "Each part is behind its Housekeeping setting; switched off, the endpoints refuse or report enabled: false."),
     ("banquet", "Banquets (functions, quotations, event orders)", ""),
+    ("recreation", "Recreation (gym, pool, spa: visits, memberships, bookings, passes)",
+     "Walk-in and membership money goes in the till with a receipt; a guest's paid access is on the folio."),
     ("migrate", "Migration (CSV import)", ""),
+    ("golive", "Go-live data (companies, opening balances, reconciliation)", ""),
     ("inventory", "Inventory & recipes", ""),
     ("menu_import", "Menu bulk import", ""),
     ("id_documents", "Guest ID documents", ""),
     ("crs", "Central reservations (chain)", ""),
+    ("guest_booking", "AI guest booking (guest.booking scope)",
+     "Only a service account with the guest.booking scope may call these; it sees only the bookings it made."),
     ("dashboards", "Dashboards", ""),
     ("reports", "Reports", ""),
+    ("audit_report", "Night audit report (day, MTD, YTD)", "Read only. Food and beverage come from the restaurant bills; the year starts where the country pack says."),
+    ("custom_reports", "Custom reports (builder, save, email)",
+     "Whitelisted datasets only - no Desk Query Reports or free SQL. "
+     "Saved definitions live on Kamra Custom Report; staff use Finance → Reports."),
+    ("ledger", "Ledgers (trial balance, city ledger / AR, FX desk)", ""),
+    ("credit", "Company credit (payment terms, credit limit, overdue check)",
+     "Credit control is enforced inside check_out, create_booking and city_ledger_transfer; these endpoints explain and configure it."),
+    ("statements", "Company statements (print, email; daily payment reminders)", ""),
+    ("receivables", "Accounts receivable (account setup, invoices on an account, transfers)",
+     "Bills land on the city ledger above; credit control runs on every new invoice."),
+    ("payables", "Accounts payable (vendors, supplier bills, approval, payments)",
+     "Finance and Hotel Admin enter vendors and bills; only Hotel Admin approves and pays."),
+    ("erpnext_bridge", "ERPNext bridge (daily journal, supplier bills, HR employee link)",
+     "Opt-in, and only when ERPNext (and Frappe HR for the employee link) is on the same site."),
+    ("books", "Management books (next days of cash, P&L, balance sheet)",
+     "Read-only management views. Not statutory accounts."),
+    ("night_audit", "Night audit (End of Day checklist, audit pack)", ""),
     ("agents_api", "Activity ledger", ""),
-    ("public_api", "Public (no auth - booking page, QR menu)",
+    ("settings", "Settings hub (module settings)", ""),
+    ("languages", "UI languages (which languages sign-in, staff and guests are offered)",
+     "The list is the whole site. English stays on. Nothing saved means every shipped language is on."),
+    ("rooms", "Rooms (room board, room detail and history, insights)",
+     "Read-only. Room changes go through set_housekeeping_status, the room block endpoints, check_in / check_out and move_reservation."),
+    ("floors", "Floors (Admin > Rooms: Add rooms)",
+     "Hotel Admin. add_rooms with preview=1 only reports what it would create."),
+    ("today_layout", "Today layout (per-user widgets, hotel default)", ""),
+    ("sop", "Desk procedures (check-out, check-in and other SOPs)", ""),
+    ("checkin", "Guided check-in (steps, who did each, room-charges permission)",
+     "kamra.api.check_in refuses until every check-in step the property marks required is done. check_in_readiness says what is missing."),
+    ("staff", "Staff & access", ""),
+    ("webhooks", "Outbound webhooks (subscriptions, delivery log)",
+     "Hotel Admin / System Manager. Events are signed with HMAC-SHA256 - see the Integrations page."),
+    ("pos_interface", "External POS (room charges from a third-party POS)",
+     "For a POS Integrator service user. ticket_id makes every posting idempotent."),
+    ("service_accounts", "Service accounts (scoped keys for connected apps)",
+     "IT only. A key reaches only its scopes and properties; see Connected apps."),
+    ("apps", "Connected apps (connect, pair, disconnect, property profile)",
+     "pair is the one allow_guest endpoint here, rate-limited and logged; see Connected apps."),
+    ("public_api", "Public (no auth - booking page, check-in)",
      "These are allow_guest endpoints: no token needed, rate-limited."),
 ]
 
@@ -79,6 +147,20 @@ def literal(node):
         return None
 
 
+def perm_roles(doctype, ptype):
+    """Default roles for a permission type: the doctype JSON's DocPerm."""
+    import os
+    slug = doctype.replace(" ", "_").lower()
+    path = os.path.join(os.path.dirname(__file__), "..", "kamra", "kamra", "doctype",
+                        slug, slug + ".json")
+    try:
+        with open(path) as f:  # nosemgrep: frappe-security-file-traversal -- path is derived from the app source tree, not from user input
+            perms = json.load(f).get("permissions", [])
+    except OSError:
+        return []
+    return [p["role"] for p in perms if p.get(ptype) and not p.get("permlevel")]
+
+
 def decorators(fn):
     """(is_whitelisted, allow_guest, methods, roles)"""
     wl = guest = False
@@ -94,6 +176,10 @@ def decorators(fn):
                         guest = True
                     if kw.arg == "methods":
                         methods = literal(kw.value) or methods
+        elif name.endswith("require_perm") and isinstance(d, ast.Call):
+            dt, pt = (literal(a) for a in d.args[:2])
+            # the permission, then who holds it by default (Role Permission Manager)
+            roles = [f"{dt}: {pt}", *perm_roles(dt, pt)]
         elif name.endswith("require_roles") and isinstance(d, ast.Call):
             roles = [literal(a) for a in d.args if literal(a)]
         elif name.endswith("require_it_admin"):
@@ -168,7 +254,7 @@ outline: 2
 
 # REST API reference
 
-Every endpoint below is a whitelisted function — the same governed layer
+Every endpoint below is a whitelisted function - the same governed layer
 the UI and the AI use. **{total} endpoints**, generated from the source
 (`docs-site/gen_api.py`), so this page always matches the code.
 
@@ -187,6 +273,9 @@ Content-Type: application/json
 - **Try it in Postman:** [download the collection](/kamra.postman_collection.json),
   set `base_url`, `api_key` and `api_secret` collection variables, go.
 - Endpoints marked **public** are `allow_guest` (no token; rate-limited).
+- What we promise not to break, and how a name is retired:
+  [API stability](/api-stability) and the machine-readable
+  [contract.json](/contract.json).
 """]
     for m in modules:
         out.append(f"\n## {m['folder']}\n")
@@ -196,7 +285,10 @@ Content-Type: application/json
             badge = " <Badge type='tip' text='public' />" if e["guest"] else ""
             out.append(f"### `kamra.{e['module']}.{e['name']}`{badge}\n")
             meta = [f"**{e['method']}**"]
-            if e["roles"]:
+            if e["roles"] and ": " in e["roles"][0]:
+                meta.append(f"permission: `{e['roles'][0]}`")
+                meta.append("default roles: " + ", ".join(f"`{r}`" for r in e["roles"][1:]))
+            elif e["roles"]:
                 meta.append("roles: " + ", ".join(f"`{r}`" for r in e["roles"]))
             out.append(" · ".join(meta) + "\n")
             if e["doc"]:
@@ -209,7 +301,7 @@ Content-Type: application/json
                                f"{'' if d in (None,) else f'`{d}`'} |")
                 out.append("")
     with open(os.path.join(HERE, "api-reference.md"), "w") as md:  # nosemgrep: frappe-security-file-traversal -- path is derived from the app source tree, not from user input
-        md.write("\n".join(out))
+        md.write(_ascii_dashes("\n".join(out)))
     return total
 
 

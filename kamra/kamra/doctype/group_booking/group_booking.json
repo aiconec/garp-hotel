@@ -11,12 +11,18 @@
   "property",
   "group_name",
   "company",
+  "group_type",
+  "master_reservation",
+  "master_pays",
   "column_break_a",
   "check_in_date",
   "check_out_date",
   "status",
   "notes",
   "cutoff_date",
+  "attrition_pct",
+  "deposit_due",
+  "released_on",
   "event",
   "sb_blocks",
   "blocks"
@@ -42,6 +48,27 @@
    "fieldtype": "Link",
    "label": "Company",
    "options": "Corporate Account"
+  },
+  {
+   "fieldname": "group_type",
+   "fieldtype": "Select",
+   "label": "Group Type",
+   "options": "\nCorporate\nWedding\nEvent\nTour\nOther"
+  },
+  {
+   "description": "The room whose guest pays for the group (the group bill is anchored to it)",
+   "fieldname": "master_reservation",
+   "fieldtype": "Link",
+   "label": "Main Room",
+   "options": "Reservation"
+  },
+  {
+   "default": "Nothing (guest pays unless rules say so)",
+   "description": "What the main room pays for every room of the group",
+   "fieldname": "master_pays",
+   "fieldtype": "Select",
+   "label": "Main Room Pays",
+   "options": "Room only\nRoom and F&B (liquor to guest)\nEverything except liquor\nNothing (guest pays unless rules say so)"
   },
   {
    "fieldname": "column_break_a",
@@ -75,10 +102,29 @@
    "label": "Notes"
   },
   {
+   "description": "Unsold blocked rooms release back to inventory after this date",
    "fieldname": "cutoff_date",
    "fieldtype": "Date",
-   "label": "Block Cutoff Date",
-   "description": "Unsold blocked rooms release back to inventory after this date"
+   "label": "Block Cutoff Date"
+  },
+  {
+   "description": "Room-nights the group may give back without a fee (attrition allowance), as a % of the block",
+   "fieldname": "attrition_pct",
+   "fieldtype": "Percent",
+   "label": "Allowed Shortfall %"
+  },
+  {
+   "description": "Advance the group is asked to pay (shown on the quotation)",
+   "fieldname": "deposit_due",
+   "fieldtype": "Currency",
+   "label": "Deposit Due"
+  },
+  {
+   "description": "When the unpicked rooms went back on sale (set automatically once the cutoff passes)",
+   "fieldname": "released_on",
+   "fieldtype": "Datetime",
+   "label": "Block Released On",
+   "read_only": 1
   },
   {
    "fieldname": "event",
@@ -101,7 +147,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-01 18:00:00.000000",
+ "modified": "2026-10-31 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Group Booking",
@@ -118,7 +164,11 @@
    "report": 1,
    "role": "System Manager",
    "share": 1,
-   "write": 1
+   "write": 1,
+   "bill_group": 1,
+   "book_group": 1,
+   "manage_group": 1,
+   "rooming_template": 1
   },
   {
    "create": 1,
@@ -129,7 +179,11 @@
    "report": 1,
    "role": "Hotel Admin",
    "share": 1,
-   "write": 1
+   "write": 1,
+   "bill_group": 1,
+   "book_group": 1,
+   "manage_group": 1,
+   "rooming_template": 1
   },
   {
    "create": 1,
@@ -138,14 +192,19 @@
    "read": 1,
    "report": 1,
    "role": "Front Desk",
-   "write": 1
+   "write": 1,
+   "bill_group": 1,
+   "book_group": 1,
+   "manage_group": 1,
+   "rooming_template": 1
   },
   {
    "email": 1,
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Finance"
+   "role": "Finance",
+   "bill_group": 1
   },
   {
    "create": 1,
@@ -154,7 +213,16 @@
    "read": 1,
    "report": 1,
    "role": "Hotel Agent",
-   "write": 1
+   "write": 1,
+   "bill_group": 1,
+   "book_group": 1,
+   "manage_group": 1
+  },
+  {
+   "role": "Revenue Manager",
+   "manage_group": 1,
+   "select": 1,
+   "rooming_template": 1
   }
  ],
  "row_format": "Dynamic",

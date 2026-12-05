@@ -204,7 +204,8 @@ def f7():
 		open_session(P)
 		fd = frappe.get_doc("Folio", folio)
 		api.add_folio_payment(folio, "UPI", fd.grand_total)
-		inv = api.close_folio(folio)
+		# an in-house guest's bill is invoiced with Settle & continue stay
+		inv = api.part_settle_folio(folio)
 		assert inv["invoice_number"].startswith("INV-"), inv
 		fd.reload()
 		fd.charges[0].amount = 1
@@ -315,6 +316,9 @@ def f13():
 def execute():
 	global RT, ROOM, ROOM2
 	frappe.local.lang = frappe.local.lang or "en"
+	# these journeys check in through api.check_in directly; the guided
+	# check-in's required steps are covered by the eval harness (t340+)
+	frappe.flags.kamra_checkin_steps_off = True
 	real_commit, frappe.db.commit = frappe.db.commit, lambda *a, **k: None
 	frappe.db.savepoint("fd_eval_start")
 	try:

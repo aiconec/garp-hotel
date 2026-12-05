@@ -1,16 +1,7 @@
-import { useCallback, useEffect, useState } from "react"
-import { getLang, type Lang } from "./dir"
-import ar from "../i18n/locales/ar.json"
-import id from "../i18n/locales/id.json"
+import { useCallback, useSyncExternalStore } from "react"
+import { LANGS, getLang, offeredLangs, type LangDef } from "./dir"
+import { dictionaryFor } from "./locales"
 import { rebrand } from "./brand"
-
-/** Locale dictionaries keyed by English source string. Missing keys fall back
- * to English so the app never blanks as coverage expands. */
-const DICT: Record<string, Record<string, string>> = {
-  en: {},
-  ar: ar as Record<string, string>,
-  id: id as Record<string, string>,
-}
 
 export type Vars = Record<string, string | number>
 
@@ -23,41 +14,93 @@ function interpolate(template: string, vars?: Vars): string {
   )
 }
 
-/** Translate an English string for the current language (falls back to it). */
-export function t(s: string, vars?: Vars): string {
-  const dict = DICT[getLang()] ?? {}
-  return interpolate(rebrand(dict[s] ?? s), vars)
+/** Exact dictionary lookup only; never infer a translation from runtime text.
+ * A key may name its sense, "Open" vs "Open" (the button), when one
+ * English word needs two translations; without a translation the sense
+ * prefix is dropped. The template is rebranded before interpolation, so
+ * new upstream copy in any language shows the product name without each
+ * screen changing, while values filled in (a property named "Kamra Inn")
+ * stay as typed. */
+function translated(source: string, language: string): string {
+  const dictionary = dictionaryFor(language)
+  return rebrand(Object.hasOwn(dictionary, source) ? dictionary[source] : source.replace(/^[a-z]+\|/, ""))
+}
+
+/** Translate UI text; non-string React content and missing labels pass through. */
+export function t(s: string, vars?: Vars): string
+export function t<T>(s: T): T
+export function t(s: unknown, vars?: Vars): unknown {
+  if (typeof s !== "string") return s
+  return interpolate(translated(s, getLang()), vars)
 }
 
 /** Translate a value from the database (a status, a source, a category).
  * Only catalogued strings change; a guest's or property's own name is shown
  * as typed, never rebranded. */
 export function tValue(s: string): string {
-  const hit = (DICT[getLang()] ?? {})[s]
-  return hit ? rebrand(hit) : s
+  const dictionary = dictionaryFor(getLang())
+  return Object.hasOwn(dictionary, s) ? rebrand(dictionary[s]) : s
 }
 
-/** Translate for a specific language (e.g. offline export). */
-export function tFor(lang: Lang, s: string, vars?: Vars): string {
-  const dict = DICT[lang] ?? {}
-  return interpolate(rebrand(dict[s] ?? s), vars)
+/** English plural form for a count: "one" or "other". Arabic and other
+ * languages translate each English form; the count goes in as {n}. */
+function pluralForm(n: number, one: string, other: string): string {
+  return new Intl.PluralRules("en").select(n) === "one" ? one : other
 }
 
-/** Subscribe a component to the language: re-renders on change, returns a
- * bound translator. */
+/** Translate a counted phrase: the English singular form for 1, the
+ * plural otherwise ("1 child", "2 children"); {n} is the count. */
+export function tn(n: number, one: string, other: string, vars?: Vars): string {
+  return t(pluralForm(n, one, other), { n, ...vars })
+}
+
+const subscribe = (onChange: () => void) => {
+  window.addEventListener("kamra:lang", onChange)
+  return () => window.removeEventListener("kamra:lang", onChange)
+}
+
+/** Subscribe presentation components to the same language as t()/tn(). */
+export function useUILanguage() {
+  return useSyncExternalStore(subscribe, getLang, () => "en")
+}
+
+/** Languages Settings has switched on. Re-renders when an admin changes them. */
+export function useOfferedLanguages(): LangDef[] {
+  return useSyncExternalStore(subscribe, offeredLangs, () => LANGS)
+}
+
+/** Translate month/weekday names while retaining the existing EN/AR date formats. */
+export function uiDateLocale(locales?: string | string[]) {
+  const language = getLang()
+  if (language !== "en" && language !== "ar") return language
+  // a country pack's number locale (th-TH) would print Thai month names and
+  // the Buddhist year on an English screen
+  if (language === "en" && typeof locales === "string" && !locales.startsWith("en")) return "en-GB"
+  return locales
+}
+
+/** Subscribe to the language and return its translators. */
 export function useT() {
-  const [lang, setL] = useState<Lang>(getLang())
-  useEffect(() => {
-    const on = () => setL(getLang())
-    window.addEventListener("kamra:lang", on)
-    return () => window.removeEventListener("kamra:lang", on)
-  }, [])
+  const lang = useUILanguage()
   const t = useCallback(
     (s: string, vars?: Vars) => {
-      const dict = DICT[lang] ?? {}
-      return interpolate(rebrand(dict[s] ?? s), vars)
+      return interpolate(translated(s, lang), vars)
     },
     [lang],
   )
-  return { lang, t }
+  const tnBound = useCallback(
+    (n: number, one: string, other: string, vars?: Vars) =>
+      t(pluralForm(n, one, other), { n, ...vars }),
+    [t],
+  )
+  return { lang, t, tn: tnBound }
+}
+
+/** The language code the server knows. Frappe ships Simplified Chinese as
+ * "zh" (its translation catalogue is `kamra/translations/zh.csv`), while the
+ * UI and Intl use "zh-CN". Report, statement, WhatsApp and printed pages pass
+ * this through `_(text, lang=...)`, so send the server's code or the lookup
+ * misses and the page comes back in English. */
+export function serverLang(code: string = getLang()): string {
+  return code === "zh-CN" ? "zh" : code
 }

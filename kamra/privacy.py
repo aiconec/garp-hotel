@@ -24,9 +24,10 @@ register, and one audit line saying the erasure happened (without the name).
 
 
 import frappe
+from frappe import _
 from frappe.utils import add_days, add_months, cint, getdate, now_datetime, nowdate
 
-from kamra.authz import require_roles
+from kamra.authz import require_perm, restricted_properties
 
 
 def _mask(value: str | None) -> str | None:
@@ -65,18 +66,29 @@ def erase_guest(guest: str, reason: str = "request") -> dict:
 	g = frappe.get_doc("Guest", guest)
 	alias = f"Guest {frappe.generate_hash(length=6).upper()}"
 	secrets = [s for s in {g.full_name, g.phone, g.email, g.id_number,
+	                       g.get("visa_number"),
 	                       f"{g.first_name or ''} {g.last_name or ''}".strip()} if s and len(s) >= 4]
+	# erasure is the whole person, chain-wide: a property-limited admin may not
+	# destroy another property's register, so that takes a chain-wide admin
+	allowed = restricted_properties()
+	if allowed is not None and set(frappe.get_all(
+			"Reservation", filters={"guest": guest}, pluck="property", distinct=True)) - allowed:
+		frappe.throw(_("This guest also stayed at a property you don't manage. "
+		               "Ask an admin with access to every property to erase them."),
+		             frappe.PermissionError)
 	reservations = frappe.get_all("Reservation", filters={"guest": guest}, pluck="name")
 	counts = {"files": 0, "messages": 0, "occupants": 0}
 
 	# 1. the profile itself, photos included
-	for field in ("id_file", "address_proof_file"):
+	for field in ("id_file", "address_proof_file", "photo", "visa_file"):
 		counts["files"] += _delete_files("Guest", guest, field)
 	counts["files"] += _delete_files("Guest", guest)
 	blank = {"first_name": alias, "last_name": "", "full_name": alias, "phone": "", "email": "",
-	         "id_type": "", "id_number": "", "nationality": "", "address_line": "", "city": "",
-	         "id_file": None, "address_proof_file": None, "date_of_birth": None, "gender": "",
-	         "guest_notes": "Profile erased.", "vip": 0}
+	         "id_type": "", "id_number": "", "id_place_of_issue": "", "id_issue_date": None,
+	         "id_expiry_date": None, "nationality": "", "address_line": "", "city": "",
+	         "visa_type": "", "visa_number": "", "visa_expiry_date": None, "visa_file": None,
+	         "id_file": None, "address_proof_file": None, "photo": None, "date_of_birth": None, "gender": "",
+	         "guest_notes": "Profile erased.", "vip": 0, "marketing_consent": 0}
 	frappe.db.set_value("Guest", guest, {k: v for k, v in blank.items() if g.meta.has_field(k)},
 	                    update_modified=False)
 
@@ -97,6 +109,9 @@ def erase_guest(guest: str, reason: str = "request") -> dict:
 			if o.get("id_file"):
 				counts["files"] += _delete_files("Reservation", r, url=o.id_file)
 				oc["id_file"] = None
+			if o.get("photo"):
+				counts["files"] += _delete_files("Reservation", r, url=o.photo)
+				oc["photo"] = None
 			if o.full_name in secrets:
 				oc["full_name"] = alias
 			frappe.db.set_value("Stay Occupant", o.name, oc, update_modified=False)
@@ -129,18 +144,23 @@ def erase_guest(guest: str, reason: str = "request") -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(scope={"guest": "Guest"})
+@require_perm("Guest", "configure", scope={"guest": "Guest"})
 def export_guest_data(guest: str) -> dict:
 	"""Right to access: everything Kamra holds about one guest, readable."""
 	g = frappe.get_doc("Guest", guest)
 	profile = {f.fieldname: g.get(f.fieldname) for f in g.meta.fields
 	           if f.fieldtype not in ("Section Break", "Column Break", "Tab Break") and g.get(f.fieldname)}
-	stays = frappe.get_all("Reservation", filters={"guest": guest},
+	# a property-limited caller gets only their properties' records
+	allowed = restricted_properties()
+	scope = {"guest": guest}
+	if allowed is not None:
+		scope["property"] = ("in", sorted(allowed) or [""])
+	stays = frappe.get_all("Reservation", filters=scope,
 	                       fields=["name", "property", "check_in_date", "check_out_date", "status",
 	                               "adults", "children", "source"], order_by="check_in_date desc")
-	folios = frappe.get_all("Folio", filters={"guest": guest},
+	folios = frappe.get_all("Folio", filters=scope,
 	                        fields=["name", "reservation", "status", "grand_total", "balance"])
-	messages = frappe.get_all("WhatsApp Message", filters={"guest": guest},
+	messages = frappe.get_all("WhatsApp Message", filters=scope,
 	                          fields=["creation", "direction", "status", "template_name"],
 	                          order_by="creation desc", limit=200)
 	from kamra.savings import log_action
@@ -223,3 +243,36 @@ def _clear_chats(filters: dict) -> int:
 		frappe.db.set_value("Copilot Conversation", name,
 		                    {"messages": "[]", "title": CLEARED_CHAT_TITLE}, update_modified=False)
 	return len(names)
+
+
+# Marketing consent (DPDP s.6): promotional WhatsApp goes only to guests who
+# opted in, and withdrawing is as easy as giving it.
+CONSENT_CHANNEL = {"Booking Page": "API", "Desk": "Desk", "WhatsApp Keyword": "WhatsApp"}
+
+
+def set_marketing_consent(guest: str, consent, source: str, property: str | None = None) -> bool:
+	"""The only writer of Guest.marketing_consent. Records when and how, and
+	logs the change. Returns False when nothing changed."""
+	if source not in CONSENT_CHANNEL:
+		frappe.throw(f"Unknown consent source {source}.")
+	consent = 1 if cint(consent) else 0
+	if cint(frappe.db.get_value("Guest", guest, "marketing_consent")) == consent:
+		return False
+	frappe.db.set_value("Guest", guest, {"marketing_consent": consent,
+	                                     "marketing_consent_date": now_datetime(),
+	                                     "marketing_consent_source": source})
+	from kamra.savings import log_action
+	verb = "granted" if consent else "withdrawn"
+	log_action(f"marketing_consent_{verb}", "Guest", guest, property=property,
+	           channel=CONSENT_CHANNEL[source],
+	           rationale=f"Marketing consent {verb} ({source})")
+	return True
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Guest", "handle_guests", scope={"guest": "Guest"})
+def update_marketing_consent(guest: str, consent) -> dict:
+	"""Desk toggle in the guest profile: record or withdraw consent."""
+	set_marketing_consent(guest, consent, "Desk")
+	return frappe.db.get_value("Guest", guest, ["marketing_consent", "marketing_consent_date",
+	                                            "marketing_consent_source"], as_dict=True)

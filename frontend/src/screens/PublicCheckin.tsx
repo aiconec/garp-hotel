@@ -6,10 +6,13 @@ import { call } from "../lib/api"
 import { Button } from "../components/ui/button"
 import { SignaturePad } from "../components/SignaturePad"
 import { IdDocumentField } from "../components/IdDocumentField"
+import NationalityList from "../components/NationalityList"
+import { normalizeNationality } from "../lib/nationalities"
 import { GuestLaundryCard } from "./laundry/GuestLaundryCard"
 import { adoptUiLocale } from "../lib/money"
-import { useT } from "../lib/i18n"
-import { LANGS, setLang } from "../lib/dir"
+import { useT, t as translate } from "../lib/i18n"
+import { adoptGuestLanguage } from "../lib/dir"
+import { LanguageSwitcher } from "../components/LanguageSwitcher"
 
 
 /** Downscale a picked/captured photo so the upload stays small (max edge
@@ -45,16 +48,16 @@ function DocCapture(props: {
   const { t } = useT()
   return (
     <div className="rounded-xl border border-zinc-200 p-3">
-      <span className="block text-sm font-medium text-zinc-600">{title}</span>
+      <span className="block text-sm font-medium text-zinc-600">{translate(title)}</span>
       <p className="mb-2 mt-0.5 text-xs text-zinc-400">{note}</p>
       {hasExisting && !value && (
         <p className="mb-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-800">
-          ✓ {t("We already have this from your last visit — we'll use it. Add a photo below only to replace it with a newer one.")}
+          ✓ {t("We already have this from your last visit - we'll use it. Add a photo below only to replace it with a newer one.")}
         </p>
       )}
       {value ? (
         <div className="flex items-center gap-3">
-          <img src={value} alt={title} className="h-20 rounded-lg border border-zinc-200 object-cover" />
+          <img src={value} alt={translate(title)} className="h-20 rounded-lg border border-zinc-200 object-cover" />
           <button type="button" className="text-sm font-medium text-rose-600 hover:underline"
             onClick={() => onChange("")}>
             {t("Remove & retake")}
@@ -91,6 +94,8 @@ const inputCls =
 interface Info {
   /** ID documents the property's country accepts (its localization pack). */
   id_types: string[]
+  /** a help line per ID type from the pack (which copy is fine) */
+  id_type_hints?: Record<string, string>
   default_nationality?: string
   property: {
     property_name: string
@@ -127,20 +132,26 @@ interface Info {
     has_id_document: boolean
     id_document_on: string
   }
+  /** the others staying, as named at booking (name and age only). A locked
+   *  row was confirmed by the desk and cannot be changed here. */
+  occupants?: { row: string; full_name: string; age: number | null; has_id: boolean; locked: boolean }[]
+}
+
+interface Companion {
+  row?: string
+  locked: boolean
+  full_name: string
+  age: string
+  id_type: string
+  id_number: string
+  has_id: boolean
 }
 
 export default function PublicCheckin() {
   const { token } = useParams()
-  const { t, lang } = useT()
+  const { t, tn } = useT()
   // a guest's phone speaks their language: follow it until they choose
-  useEffect(() => {
-    try {
-      if (!localStorage.getItem("kamra-lang") && navigator.language?.toLowerCase().startsWith("ar"))
-        setLang("ar")
-    } catch {
-      /* private mode - stay in English */
-    }
-  }, [])
+  useEffect(() => adoptGuestLanguage(), [])
   const [info, setInfo] = useState<Info | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -153,6 +164,10 @@ export default function PublicCheckin() {
   const [addrImage, setAddrImage] = useState("") // data-URL of the address proof
   const [consent, setConsent] = useState(false)
   const [idUploaded, setIdUploaded] = useState(false)
+  // everyone else staying in the room: named at booking, or added here
+  const [others, setOthers] = useState<Companion[]>([])
+  const setOther = (i: number, patch: Partial<Companion>) =>
+    setOthers((os) => os.map((o, j) => (j === i ? { ...o, ...patch } : o)))
 
   useEffect(() => {
     if (!token) return
@@ -171,6 +186,11 @@ export default function PublicCheckin() {
         // back (Frappe refuses a Guest session any private file), so after a
         // reload this is all we can honestly say
         setIdUploaded(i.guest.has_id_document)
+        setOthers((i.occupants ?? []).map((o) => ({
+          row: o.row, locked: o.locked,
+          full_name: o.full_name, age: o.age != null ? String(o.age) : "",
+          id_type: i.id_types[0] ?? "", id_number: "", has_id: o.has_id,
+        })))
         if (i.stay.status === "Submitted") setDone(true)
       })
       .catch(() => setError(t("This check-in link isn't valid. Please contact the hotel.")))
@@ -181,8 +201,15 @@ export default function PublicCheckin() {
     setError(null)
     try {
       await call("kamra.public_api.precheckin_submit", {
-        token, ...form, signature, consent: consent ? 1 : 0,
+        token, ...form, nationality: normalizeNationality(form.nationality),
+        signature, consent: consent ? 1 : 0,
         address_image: addrImage || "",
+        occupants: JSON.stringify(
+          others.filter((o) => o.full_name.trim()).map((o) => ({
+            row: o.row, full_name: o.full_name.trim(), age: o.age,
+            id_type: o.id_number.trim() ? o.id_type : "", id_number: o.id_number.trim(),
+          })),
+        ),
       })
       setDone(true)
     } catch {
@@ -195,7 +222,7 @@ export default function PublicCheckin() {
   if (error && !info)
     return (
       <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4">
-        <p className="text-zinc-500">{error}</p>
+        <p className="text-zinc-500">{translate(error)}</p>
       </div>
     )
   if (!info)
@@ -220,22 +247,7 @@ export default function PublicCheckin() {
             <h1 className="text-lg font-semibold">{p.property_name}</h1>
             <p className="text-sm text-zinc-500">{t("Online check-in")} · {p.city}</p>
           </div>
-          <div className="flex shrink-0 rounded-lg border border-zinc-200 bg-white p-0.5 text-xs" role="group" aria-label={t("Language")}>
-            {LANGS.map((l) => (
-              <button
-                key={l.code}
-                type="button"
-                aria-pressed={lang === l.code}
-                onClick={() => setLang(l.code)}
-                className={
-                  "rounded-md px-2 py-1 " +
-                  (lang === l.code ? "bg-zinc-900 text-white" : "text-zinc-600")
-                }
-              >
-                {l.nativeLabel}
-              </button>
-            ))}
-          </div>
+          <LanguageSwitcher />
         </div>
 
         <div className="mb-5 rounded-xl border border-zinc-200 bg-white p-4 text-sm shadow-sm">
@@ -245,8 +257,8 @@ export default function PublicCheckin() {
           <p className="mt-1 flex items-center gap-2 text-zinc-500">
             <CalendarDays className="size-4" aria-hidden />
             <span dir="ltr">{stay.check_in_date} → {stay.check_out_date}</span> ·{" "}
-            {t("{n} night{s}", { n: stay.nights, s: stay.nights === 1 ? "" : "s" })} ·{" "}
-            {t("{n} adult{s}", { n: stay.adults, s: stay.adults === 1 ? "" : "s" })}
+            {tn(stay.nights, "{n} night", "{n} nights")} ·{" "}
+            {tn(stay.adults, "{n} adult", "{n} adults")}
             {stay.children ? ` + ${t("{n} child", { n: stay.children })}` : ""}
           </p>
           <p className="mt-1 flex items-center gap-2 text-zinc-500">
@@ -255,7 +267,7 @@ export default function PublicCheckin() {
           </p>
         </div>
 
-        {/* self-hides unless the reservation is actually Checked In —
+        {/* self-hides unless the reservation is actually Checked In - 
             stay.status here is the pre-check-in status, not the stay status */}
         {token && <GuestLaundryCard token={token} />}
 
@@ -305,7 +317,7 @@ export default function PublicCheckin() {
               {p.id_retention === "Verify & Discard"
                 ? t("Your ID photo is used only to confirm your identity at arrival, and is permanently deleted when you check out. Only hotel staff can see it.")
                 : t("Your ID photo is kept with the guest register the hotel is required by law to maintain. Only hotel staff can see it.")}
-              {form.id_type === "Aadhaar" && " " + t("A masked Aadhaar (last 4 digits showing) is fine.")}
+              {info?.id_type_hints?.[form.id_type] && " " + t(info.id_type_hints[form.id_type])}
             </p>
 
             <DocCapture
@@ -325,8 +337,11 @@ export default function PublicCheckin() {
               </label>
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("Nationality")}</span>
-                <input className={inputCls} value={form.nationality}
-                  onChange={(e) => setForm({ ...form, nationality: e.target.value })} />
+                <input className={inputCls} value={form.nationality} list="guest-nationalities"
+                  autoComplete="off" onFocus={(e) => e.target.select()}
+                  onChange={(e) => setForm({ ...form, nationality: e.target.value })}
+                  onBlur={(e) => setForm((f) => ({ ...f, nationality: normalizeNationality(e.target.value) }))} />
+                <NationalityList id="guest-nationalities" />
               </label>
             </div>
             <label className="block">
@@ -389,6 +404,38 @@ export default function PublicCheckin() {
               </details>
             )}
 
+            <div className="space-y-2 rounded-lg border border-zinc-200 p-3">
+              <span className="block text-sm font-medium text-zinc-600">{t("People staying with you")}</span>
+              <p className="text-xs text-zinc-500">
+                {t("Add everyone else in your room. Adults need an ID number; for children, name and age are enough.")}
+              </p>
+              {others.map((o, i) => (
+                <div key={i} className="grid grid-cols-2 gap-2 rounded-lg bg-zinc-50 p-2">
+                  <input className={inputCls} placeholder={t("Full name")} aria-label={t("Full name")} readOnly={o.locked}
+                    value={o.full_name} onChange={(e) => setOther(i, { full_name: e.target.value })} />
+                  <input className={inputCls} placeholder={t("Age")} aria-label={t("Age")} inputMode="numeric" readOnly={o.locked}
+                    value={o.age} onChange={(e) => setOther(i, { age: e.target.value.replace(/\D/g, "").slice(0, 3) })} />
+                  <select className={inputCls} aria-label={t("ID type")} value={o.id_type}
+                    onChange={(e) => setOther(i, { id_type: e.target.value })}>
+                    {(info?.id_types ?? []).map((x) => <option key={x} value={x}>{t(x)}</option>)}
+                  </select>
+                  <input className={inputCls} aria-label={t("ID number")}
+                    placeholder={o.has_id ? t("ID already given") : t("ID number")}
+                    value={o.id_number} onChange={(e) => setOther(i, { id_number: e.target.value })} />
+                  {!o.locked && (
+                    <button type="button" className="col-span-2 text-right text-sm text-zinc-400 hover:text-rose-600"
+                      onClick={() => setOthers((os) => os.filter((_, j) => j !== i))}>{t("Remove")}</button>
+                  )}
+                </div>
+              ))}
+              <button type="button" className="text-sm font-medium text-brand-700 hover:underline"
+                onClick={() => setOthers((os) => [...os, {
+                  locked: false, full_name: "", age: "", id_type: info?.id_types[0] ?? "", id_number: "", has_id: false,
+                }])}>
+                + {t("Add a person")}
+              </button>
+            </div>
+
             <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
               <span className="mb-1.5 block text-sm font-medium text-zinc-600">
                 {t("Registration card - your signature")}
@@ -417,7 +464,7 @@ export default function PublicCheckin() {
             </div>
             {error && (
               <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                {error}
+                {translate(error)}
               </div>
             )}
             <Button

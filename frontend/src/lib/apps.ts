@@ -24,12 +24,17 @@ import {
   Code2,
   FileSpreadsheet,
   HeartPulse,
+  Dumbbell,
   Home,
   Landmark,
+  Layers,
   LayoutGrid,
   ListChecks,
   ListTodo,
+  Package,
   PackageSearch,
+  Boxes,
+  Printer,
   Plus,
   ReceiptText,
   ScrollText,
@@ -40,6 +45,7 @@ import {
   Store,
   Tags,
   Ticket,
+  Compass,
   TrendingUp,
   UserCog,
   Users,
@@ -53,16 +59,32 @@ import {
   HelpCircle,
   Search,
   Lock,
-  AlarmClock,
   LayoutDashboard,
   Wallet,
   BookOpen,
   History,
   Banknote,
   Calculator,
+  MoonStar,
+  FileUp,
+  DoorOpen,
+  Hash,
+  ListOrdered,
+  HandCoins,
+  CalendarClock,
+  Scale,
+  Link2,
   ChartGantt,
   MapPin,
 } from "lucide-react"
+import { useEffect, useState } from "react"
+
+import { call } from "./api"
+
+import { hasPerm, type Can } from "./can"
+
+/** "Night audit" is what most hotels call End of Day; EOD is what they type. */
+const EOD_KEYWORDS = ["End of day", "EOD", "Close the day", "Roll the date"]
 
 /** Shared tile treatment for switcher and launcher. One quiet system, not a rainbow. */
 export const APP_TILE =
@@ -73,10 +95,17 @@ export interface AppNavItem {
   href?: string // external (Biz Desk, HK mobile app) - opens a new tab
   label: string
   icon: React.ComponentType<{ className?: string; strokeWidth?: number }>
-  roles?: string[] // per-item gate on top of the app's gate
+  roles?: string[] // per-item gate on top of the app's gate (fallback when `perm` is set)
+  /** [doctype, permission type] that shows this item (Role Permission Manager) */
+  perm?: [string, string]
   /** Sidebar section label within an app (e.g. Cashier / Billing / Books).
-   *  Items before the first labelled section sit under the app header. */
+   *  Items before the first labelled section sit under the app header;
+   *  items after the last one form an unlabelled section at the end. */
   group?: string
+  /** Other words search (Ctrl/Cmd+K) finds this page by. */
+  keywords?: string[]
+  /** Drawn as a highlighted entry in the sidebar (the AI agent). */
+  featured?: boolean
 }
 
 export interface AppDef {
@@ -86,10 +115,15 @@ export interface AppDef {
   /** @deprecated kept for callers; all apps share APP_TILE */
   tint: string
   description: string
-  roles: string[] // any of these roles can see the app
+  /** fallback only: the app shows when the user holds Property: app_<id>
+   *  (Role Permission Manager); these were its defaults */
+  roles: string[]
   items: AppNavItem[]
   /** extra route prefixes that belong to this app (detail pages etc.) */
   extraPrefixes?: string[]
+  /** Shown even when the property's module list does not name this app.
+   *  Unit owners are not a module a hotel turns off. */
+  always?: boolean
 }
 
 const DESK = import.meta.env.PROD ? "" : "http://localhost:8000"
@@ -101,18 +135,39 @@ export const APPS: AppDef[] = [
     icon: Building2,
     tint: APP_TILE,
     description: "Arrivals, departures, bookings and guests - the day's work.",
-    roles: ["Front Desk", "Hotel Admin", "System Manager", "Administrator"],
+    roles: ["Front Desk", "Night Auditor", "Hotel Admin", "System Manager", "Administrator"],
     items: [
       { to: "/", label: "Today", icon: Home },
-      { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
       // "Kamra Agent" rebrands to a 25-character name that wraps in the rail
-      { to: "/assistant", label: "AI Agent", icon: Sparkles },
+      { to: "/assistant", label: "AI Agent", icon: Sparkles, featured: true,
+        keywords: ["AI", "Assistant", "Copilot", "Ask", "Hotel Agent"] },
+      { to: "/in-house", label: "In House", icon: BedDouble,
+        keywords: ["Arrivals", "Departures", "In-house guests", "Who is in", "Due out"] },
       { to: "/reservations", label: "Reservations", icon: ClipboardList, group: "Bookings" },
-      { to: "/crs", label: "Central Reservations", icon: MapPin, group: "Bookings" },
-      { to: "/guests", label: "Guests", icon: Users, group: "Bookings" },
-      { to: "/tape", label: "Tape Chart", icon: ChartGantt, group: "Availability" },
-      { to: "/calendar", label: "Calendar", icon: CalendarDays, group: "Availability" },
-      { to: "/room-blocks", label: "Room Blocks", icon: Lock, group: "Availability" },
+      { to: "/groups", label: "Group Booking", icon: Users, perm: ["Group Booking", "book_group"],
+        keywords: ["Groups", "Group bookings", "Rooming list", "Blocks"], group: "Bookings" },
+      { to: "/crs", label: "Central Reservations", icon: MapPin, perm: ["Itinerary", "view_trips"],
+        group: "Bookings" },
+      { to: "/guests", label: "Guest History", icon: Users, perm: ["Guest", "handle_guests"],
+        keywords: ["Guests", "Guest profiles", "Past guests"], group: "Bookings" },
+      { to: "/tape", label: "Tape Chart", icon: ChartGantt, perm: ["Room", "view_tape"],
+        group: "Availability" },
+      { to: "/room-board", label: "Room Board", icon: DoorOpen,
+        keywords: ["Rooms", "Room status", "Out of order", "Room history"], group: "Availability" },
+      { to: "/calendar", label: "Calendar", icon: CalendarDays, perm: ["Room", "view_tape"],
+        group: "Availability" },
+      { to: "/room-blocks", label: "Room Blocks", icon: Lock, perm: ["Room Block", "manage_blocks"],
+        group: "Availability" },
+      { to: "/billing", label: "Billing", icon: ReceiptText,
+        keywords: ["Folios", "Bills", "Invoices"], group: "Billing" },
+      { to: "/end-of-day", label: "Night Audit", icon: MoonStar,
+        keywords: EOD_KEYWORDS, group: "Billing" },
+      // no group: an unlabelled section at the end
+      { to: "/recreation", label: "Recreation", icon: Dumbbell,
+        keywords: ["Gym", "Pool", "Spa", "Membership", "Walk-in"] },
+      { to: "/reports", label: "Reports", icon: ChartLine },
+      { to: "/settings/front-desk", label: "Settings", icon: SettingsIcon,
+        roles: ["Hotel Admin", "System Manager", "Administrator"] },
     ],
     extraPrefixes: ["/grc", "/cancelled", "/agents"],
   },
@@ -129,13 +184,23 @@ export const APPS: AppDef[] = [
     items: [
       // the board is oversight - supervisors and the desk; attendants work
       // from their task list and the phone app
-      { to: "/housekeeping-board", label: "Room Board", icon: LayoutGrid,
+      { to: "/housekeeping-board", label: "Housekeeping Board", icon: LayoutGrid,
+        perm: ["Room", "view_board"],
+        keywords: ["Room status", "Dirty rooms", "Assign rooms", "HK board"],
         roles: ["Housekeeping Supervisor", "Front Desk", "Hotel Admin",
                 "System Manager", "Administrator"] },
+      { to: "/room-board", label: "Room Board", icon: DoorOpen,
+        perm: ["Room", "view_board"],
+        roles: ["Housekeeping Supervisor", "Front Desk", "Hotel Admin",
+                "System Manager", "Administrator"],
+        keywords: ["Rooms", "Room history", "Who cleaned", "Room insights"] },
       { to: "/housekeeping", label: "Tasks", icon: ListChecks },
       { to: "/laundry", label: "Laundry", icon: Shirt },
       { to: "/lost-found", label: "Lost & Found", icon: PackageSearch },
+      { to: "/reports", label: "Reports", icon: ChartLine },
       { href: "/hotel/hk", label: "Phone App", icon: Smartphone },
+      { to: "/settings/housekeeping", label: "Settings", icon: SettingsIcon,
+        roles: ["Housekeeping Supervisor", "Hotel Admin", "System Manager", "Administrator"] },
     ],
   },
   {
@@ -146,12 +211,15 @@ export const APPS: AppDef[] = [
     description: "Guest requests and ops workflows.",
     roles: ["Front Desk", "Hotel Admin", "System Manager", "Administrator"],
     items: [
-      { to: "/tickets", label: "Guest Requests", icon: Ticket },
+      { to: "/tickets", label: "Guest Requests (Tickets)", icon: Ticket, keywords: ["tickets", "service ticket", "complaint", "sla", "request"] },
       { to: "/whatsapp", label: "WhatsApp", icon: MessageCircle },
       { to: "/channels", label: "Channels", icon: PhoneCall,
         roles: ["Hotel Admin", "System Manager", "Administrator"] },
-      { to: "/ops-sla", label: "SLA Report", icon: AlarmClock },
+      { to: "/reports", label: "Reports", icon: ChartLine },
+      { to: "/settings/operations", label: "Settings", icon: SettingsIcon,
+        roles: ["Hotel Admin", "System Manager", "Administrator"] },
     ],
+    extraPrefixes: ["/ops-sla"],
   },
   {
     id: "fnb",
@@ -159,14 +227,21 @@ export const APPS: AppDef[] = [
     icon: UtensilsCrossed,
     tint: APP_TILE,
     description: "Restaurant POS, kitchen display, the menu and kitchen stock.",
-    roles: ["Front Desk", "Finance", "Hotel Admin", "System Manager", "Administrator"],
+    roles: ["Front Desk", "Finance", "F&B Manager", "Hotel Admin", "System Manager", "Administrator"],
     items: [
       { to: "/pos", label: "Restaurant POS", icon: UtensilsCrossed },
       { to: "/pos-dashboard", label: "F&B Dashboard", icon: TrendingUp },
       { to: "/kitchen", label: "Kitchen Display", icon: ConciergeBell },
       { to: "/menu-items", label: "Menu", icon: ClipboardList },
+      { to: "/ingredients", label: "Ingredients", icon: Boxes,
+        keywords: ["Store cupboard", "UOM", "Recipes", "Stock"] },
       { to: "/inventory", label: "Kitchen Inventory", icon: PackageSearch },
       { to: "/outlets", label: "Outlets", icon: Store },
+      { to: "/printers", label: "Printers", icon: Printer,
+        keywords: ["Kitchen printers", "KOT", "Print station", "Thermal"] },
+      { to: "/reports", label: "Reports", icon: ChartLine },
+      { to: "/settings/fnb", label: "Settings", icon: SettingsIcon,
+        roles: ["Finance", "F&B Manager", "Hotel Admin", "System Manager", "Administrator"] },
     ],
   },
   {
@@ -183,9 +258,11 @@ export const APPS: AppDef[] = [
       { to: "/banquet-diary", label: "Function Diary", icon: CalendarDays },
       { to: "/banquet-registers", label: "Registers", icon: ScrollText },
       { to: "/banquet-catalogue", label: "Menus & Services", icon: UtensilsCrossed },
-      { to: "/events", label: "All Functions", icon: ListChecks },
+      { to: "/events", label: "All Functions", icon: ListChecks, perm: ["Venue", "read"] },
       { to: "/groups", label: "Groups & Blocks", icon: Users },
-      { to: "/venues", label: "Halls & Venues", icon: Landmark },
+      { to: "/venues", label: "Halls & Venues", icon: Landmark, perm: ["Venue", "read"] },
+      { to: "/settings/events", label: "Settings", icon: SettingsIcon,
+        roles: ["Revenue Manager", "Hotel Admin", "System Manager", "Administrator"] },
     ],
     extraPrefixes: ["/banquet"],
   },
@@ -197,17 +274,36 @@ export const APPS: AppDef[] = [
     description: "Rates, seasons, offers and the partners who sell you.",
     roles: ["Revenue Manager", "Hotel Admin", "System Manager", "Administrator"],
     items: [
-      { to: "/revenue-reports", label: "Revenue Reports", icon: ChartLine },
+      { to: "/dashboard", label: "Revenue Dashboard", icon: LayoutDashboard,
+        keywords: ["Dashboard", "KPIs", "ADR", "RevPAR", "Portfolio"] },
+      { to: "/owner", label: "Owner view", icon: Smartphone,
+        keywords: ["Phone", "Mobile", "Owner", "Flash", "MTD"] },
+      { to: "/reports", label: "Reports", icon: ChartLine },
+      { to: "/rate-calendar", label: "Rate Calendar", icon: CalendarDays, group: "Pricing",
+        keywords: ["bar", "best available rate", "base rate", "rack rate", "tariff", "pricing", "price by date"] },
       { to: "/rate-plans", label: "Rate Plans", icon: Tags, group: "Pricing" },
       { to: "/seasons", label: "Seasons", icon: CalendarDays, group: "Pricing" },
+      { to: "/rate-restrictions", label: "Stay restrictions", icon: CalendarDays, group: "Pricing",
+        keywords: ["min stay", "max stay", "closed to arrival", "CTA", "CTD", "stop sell", "restriction", "LOS"] },
+      { to: "/packages", label: "Packages", icon: Package, group: "Pricing",
+        keywords: ["holiday package", "pacote", "carnaval", "reveillon", "special offer", "feriado", "closed package"] },
+      { to: "/long-stay", label: "Long-stay Discounts", icon: BadgePercent, group: "Pricing",
+        keywords: ["length of stay", "LOS", "weekly", "monthly", "extended stay"] },
       { to: "/guardrails", label: "Guardrails", icon: ShieldCheck, group: "Pricing" },
       { to: "/vouchers", label: "Vouchers", icon: BadgePercent, group: "Pricing" },
       { to: "/meal-plans", label: "Meal Plans", icon: UtensilsCrossed, group: "Pricing" },
+      { to: "/experiences", label: "Experiences", icon: Compass, group: "Pricing" },
+      // also in Admin: Room Types hold the base rates revenue works from
+      { to: "/room-types", label: "Room Types", icon: LayoutGrid, group: "Pricing" },
       { to: "/channel-manager", label: "Channel Manager", icon: Share2, group: "Distribution" },
       { to: "/ota-mappings", label: "OTA Room Mappings", icon: Network, group: "Distribution" },
       { to: "/travel-agents", label: "Travel Agents", icon: Briefcase, group: "Partners" },
-      { to: "/companies", label: "Companies", icon: Building2, group: "Partners" },
+      { to: "/companies", label: "Accounts Receivable", icon: Building2, group: "Partners",
+        keywords: ["Companies", "Corporate accounts", "Credit", "AR"] },
+      { to: "/settings/revenue", label: "Settings", icon: SettingsIcon,
+        roles: ["Revenue Manager", "Hotel Admin", "System Manager", "Administrator"] },
     ],
+    extraPrefixes: ["/revenue-reports"],
   },
   {
     id: "finance",
@@ -216,27 +312,64 @@ export const APPS: AppDef[] = [
     tint: APP_TILE,
     description: "POS, folios, ledgers, night audit and books export.",
     roles: [
-      "Finance", "Front Desk", "Hotel Admin", "System Manager", "Administrator",
+      "Finance", "Front Desk", "Night Auditor", "Hotel Admin", "System Manager",
+      "Administrator",
     ],
     items: [
       // Cashier
       { to: "/cashier", label: "POS", icon: Wallet, group: "Cashier" },
+      { to: "/cashier/board", label: "All POS", icon: Landmark, group: "Cashier" },
       { to: "/cashier/sessions", label: "Sessions", icon: Clock, group: "Cashier" },
       { to: "/cashier/petty-cash", label: "Petty Cash", icon: Banknote, group: "Cashier" },
-      { to: "/cashier/shift-report", label: "Shift Report", icon: ScrollText, group: "Cashier" },
       { to: "/shifts", label: "Shift Handover", icon: Clock, group: "Cashier" },
-      { to: "/cashier/fx", label: "Currency Desk", icon: Calculator, group: "Cashier" },
+      { to: "/cashier/fx", label: "Currency Desk", icon: Calculator, group: "Cashier",
+        perm: ["Exchange Rate", "use_currency_desk"] },
       // Billing
+      { to: "/end-of-day", label: "Night Audit", icon: MoonStar, group: "Billing",
+        keywords: EOD_KEYWORDS },
+      { to: "/owner", label: "Owner view", icon: Smartphone, group: "Billing",
+        keywords: ["Phone", "Mobile", "Owner", "Flash", "MTD"],
+        roles: ["Finance", "Night Auditor", "Hotel Admin", "System Manager", "Administrator"] },
       { to: "/billing", label: "Billing", icon: ReceiptText, group: "Billing" },
       { to: "/folio-history", label: "Folio History", icon: History, group: "Billing" },
-      { to: "/laundry", label: "Laundry", icon: Shirt, group: "Billing" },
+      { to: "/allowances", label: "Allowances to approve", icon: ListChecks, group: "Billing",
+        perm: ["Folio", "bill"],
+        keywords: ["Allowance approval", "Write-off", "Manager approval"] },
       // Books
-      { to: "/ledgers", label: "Ledgers", icon: BookOpen, group: "Books" },
+      { to: "/receivables", label: "Receivables", icon: Building2, group: "Books",
+        perm: ["City Ledger Account", "view_account"],
+        keywords: ["AR", "Accounts receivable", "City ledger", "Direct bill", "Company invoice"] },
+      { to: "/ledgers", label: "Books check", icon: BookOpen, group: "Books",
+        keywords: ["Ledgers", "Trial balance", "Journal", "Reconciliation"] },
+      { to: "/payables", label: "Payables", icon: HandCoins, group: "Books",
+        keywords: ["Accounts payable", "Vendors", "Suppliers", "Supplier bills"],
+        roles: ["Finance", "Hotel Admin", "System Manager", "Administrator"] },
+      { to: "/cash-forecast", label: "Cash outlook", icon: CalendarClock, group: "Books",
+        keywords: ["Cash flow", "Working capital", "Cash forecast", "Next 5 days"],
+        roles: ["Finance", "Hotel Admin", "System Manager", "Administrator"] },
+      { to: "/profit-and-loss", label: "Profit and loss", icon: Scale, group: "Books",
+        keywords: ["P&L", "Balance sheet", "Expenses"],
+        roles: ["Finance", "Hotel Admin", "System Manager", "Administrator"] },
+      { to: "/transaction-codes", label: "Transaction Codes", icon: Hash, group: "Books",
+        keywords: ["Txn codes", "Revenue group", "Chart of accounts"],
+        roles: ["Finance", "Hotel Admin", "System Manager", "Administrator"] },
+      { to: "/reason-codes", label: "Reason Codes", icon: ListOrdered, group: "Books",
+        keywords: ["Void reason", "Refund reason", "Allowance"],
+        roles: ["Finance", "Hotel Admin", "System Manager", "Administrator"] },
       { to: "/reports", label: "Reports", icon: ChartLine, group: "Books" },
-      { to: "/accounting-export", label: "Accounting Export", icon: FileSpreadsheet, group: "Books" },
-      { to: "/compliance", label: "Compliance", icon: ShieldCheck, group: "Books" },
+      { to: "/accounting-export", label: "Accounting Export", icon: FileSpreadsheet, group: "Books",
+        perm: ["Folio Ledger Entry", "export_books"] },
+      // Indonesia: the APOA foreign-guest register and the PB1 recap
+      { to: "/compliance", label: "Compliance", icon: ShieldCheck, group: "Books",
+        keywords: ["APOA", "PB1", "Foreign guests", "Tax recap", "Kepatuhan"] },
+      { to: "/settings/finance", label: "Settings", icon: SettingsIcon, group: "Books",
+        roles: ["Finance", "Hotel Admin", "System Manager", "Administrator"] },
     ],
-    extraPrefixes: ["/billing/", "/cashier/", "/ledgers", "/folio-history"],
+    extraPrefixes: [
+      "/billing/", "/cashier/", "/ledgers", "/receivables", "/folio-history",
+      "/end-of-day", "/night-audit", "/reason-codes", "/transaction-codes",
+      "/voids-allowances", "/balance-sheet", "/allowances",
+    ],
   },
   {
     id: "booking-engine",
@@ -253,6 +386,9 @@ export const APPS: AppDef[] = [
       { to: "/booking-settings/payments", label: "Payments", icon: ReceiptText },
       { to: "/booking-settings/faq", label: "FAQ", icon: HelpCircle },
       { to: "/booking-settings/seo", label: "SEO", icon: Search },
+      { to: "/booking-settings/links", label: "Booking links", icon: Link2 },
+      { to: "/settings/booking-engine", label: "Settings", icon: SettingsIcon,
+        roles: ["Revenue Manager", "Hotel Admin", "System Manager", "Administrator"] },
     ],
     extraPrefixes: ["/booking-settings"],
   },
@@ -261,12 +397,28 @@ export const APPS: AppDef[] = [
     name: "Admin",
     icon: SettingsIcon,
     tint: APP_TILE,
-    description: "Property setup, inventory, users, audit and the Marketplace.",
+    description: "Settings, staff and access, rooms, audit and the Marketplace.",
     roles: ["Hotel Admin", "System Manager", "Administrator"],
+    // every other settings page belongs here unless a module app claims it
+    extraPrefixes: ["/settings"],
     items: [
-      { to: "/settings", label: "Settings", icon: SettingsIcon },
-      { to: "/rooms", label: "Rooms", icon: BedDouble, group: "Property" },
+      { to: "/settings/general", label: "Settings", icon: SettingsIcon },
+      { to: "/settings/staff", label: "Staff & Access", icon: UserCog },
+      { to: "/finish-setup", label: "Finish setup", icon: ListChecks, keywords: ["onboarding", "checklist", "getting started", "setup wizard"] },
+      // the setup trio, in the order you set a property up
+      { to: "/floors", label: "Floors", icon: Layers, group: "Property",
+        keywords: ["Floor order", "Storeys", "Levels"] },
       { to: "/room-types", label: "Room Types", icon: LayoutGrid, group: "Property" },
+      { to: "/rooms", label: "Rooms", icon: BedDouble, group: "Property",
+        keywords: ["Add rooms", "Room setup", "Floors", "Room numbers"] },
+      { to: "/unit-owners", label: "Unit owners", icon: Building2, group: "Property",
+        keywords: ["Owner", "Landlord", "Owner login", "Owner portal"] },
+      {
+        to: "/go-live",
+        label: "Go-live Import",
+        icon: FileUp,
+        group: "Property",
+      },
       {
         to: "/setup",
         label: "New Property",
@@ -285,13 +437,6 @@ export const APPS: AppDef[] = [
         group: "System",
       },
       {
-        href: `${DESK}/app/user`,
-        label: "Manage Users",
-        icon: UserCog,
-        roles: ["Administrator", "System Manager"],
-        group: "System",
-      },
-      {
         href: `${DESK}/app/build`,
         label: "Biz Desk",
         icon: AppWindow,
@@ -300,12 +445,42 @@ export const APPS: AppDef[] = [
       },
     ],
   },
+  {
+    id: "unit-owners",
+    name: "My units",
+    icon: Building2,
+    tint: APP_TILE,
+    description: "Occupancy, bookings and revenue for the units you own.",
+    roles: ["Owner"],
+    always: true,
+    items: [
+      { to: "/unit-owners", label: "My units", icon: Building2,
+        keywords: ["Owner portal", "My units", "Occupancy"] },
+    ],
+  },
 ]
 
-/** Which app owns a path? Longest matching item route wins; "/" only exact. */
-export function appForPath(pathname: string): AppDef {
+/** Which app owns a path? Longest matching item route wins; "/" only exact.
+ *  A page listed in two apps (End of Day, Room Types) belongs to
+ *  the first one *among* the apps given - pass the user's visible apps so
+ *  the page opens inside an app they can actually see. */
+export function appForPath(pathname: string, among: AppDef[] = APPS, keep?: string): AppDef {
+  const pool = among.length ? among : APPS
+  // The app you are in stays put: a page it lists (Rooms from Housekeeping,
+  // Reports from Finance) or a drill-in (a folio, a GRC, a guest) opens
+  // inside it. Only another app's own menu page switches apps.
+  const kept = keep ? pool.find((a) => a.id === keep) : undefined
+  if (kept) {
+    const owns = (a: AppDef) =>
+      [...a.items.filter((i) => i.to).map((i) => i.to!), ...(a.extraPrefixes ?? [])].some(
+        (p) => (p === "/" ? pathname === "/" : pathname === p || pathname.startsWith(p.endsWith("/") ? p : p + "/")),
+      )
+    if (owns(kept)) return kept
+    const menuApp = pool.find((a) => a.items.some((i) => i.to === pathname))
+    return menuApp ?? kept
+  }
   let best: { app: AppDef; len: number } | null = null
-  for (const app of APPS) {
+  for (const app of pool) {
     const prefixes = [
       ...app.items.filter((i) => i.to).map((i) => i.to!),
       ...(app.extraPrefixes ?? []),
@@ -324,10 +499,45 @@ export function appForPath(pathname: string): AppDef {
  *  property must actually run it. Roles alone were never enough - Front
  *  Desk unlocks both F&B and Banquets, so a serviced-apartment operator
  *  had no way to not see them. */
-export function visibleApps(roles: string[], modules?: string[]): AppDef[] {
+export function visibleApps(roles: string[], modules?: string[], can: Can = null): AppDef[] {
   return APPS.filter(
     (a) =>
-      a.roles.some((r) => roles.includes(r)) &&
+      hasPerm(can, roles, "Property", appPerm(a.id), a.roles) &&
       (!modules?.length || modules.includes(a.id)),
   )
+}
+
+/** The Property permission type that opens an app: app_front_desk, ... */
+export const appPerm = (id: string) => `app_${id.replace(/-/g, "_")}`
+
+/** Is this menu item for this user? Its permission, else its role list. */
+export function itemVisible(item: AppNavItem, roles: string[], can: Can = null): boolean {
+  if (item.perm) return hasPerm(can, roles, item.perm[0], item.perm[1], item.roles)
+  return !item.roles || item.roles.some((r) => roles.includes(r))
+}
+
+/** A connected app from the App Registry (kamra.apps.my_apps): an add-on on
+ *  its own site, paired in Marketplace. The server already filtered it to
+ *  the roles its manifest names. */
+export interface ConnectedApp {
+  app_id: string
+  name: string
+  icon?: string | null
+  url: string
+}
+
+/** The connected apps this person may open. Empty until it answers, and on
+ *  any error: the built-in apps never wait on it. */
+export function useConnectedApps(): ConnectedApp[] {
+  const [apps, setApps] = useState<ConnectedApp[]>([])
+  useEffect(() => {
+    let live = true
+    call<ConnectedApp[]>("kamra.apps.my_apps")
+      .then((rows) => live && setApps(rows ?? []))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [])
+  return apps
 }

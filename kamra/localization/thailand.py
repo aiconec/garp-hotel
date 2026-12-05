@@ -24,11 +24,18 @@ import frappe
 
 DEFAULT_VAT = Decimal("7")
 
+INVOICE_TITLE = "Tax Invoice"  # the words the tax law requires on the bill
 DEFAULT_CURRENCY = "THB"
+# foreign money guests bring most; Settings, Finance, Exchange rates can change it
+FX_CURRENCIES = ["USD", "EUR", "GBP", "CNY", "JPY", "AUD", "SGD", "INR"]
 DEFAULT_TIMEZONE = "Asia/Bangkok"
 DEFAULT_NATIONALITY = "Thai"
+# a passport or ID card MRZ names the country by this code
+HOME_COUNTRY_ISO3 = "THA"
 ID_TYPES = ["Thai ID Card", "Passport", "Driving License", "Other"]
 PAYMENT_MODES = ["Cash", "Card", "Bank Transfer"]
+# notes and coins the till counts at close, largest first
+CASH_DENOMINATIONS = (1000, 500, 100, 50, 20, 10, 5, 2, 1)
 
 
 def calculate_room_tax(property, room_type_doc, nightly_rate) -> Decimal:

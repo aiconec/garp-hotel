@@ -14,11 +14,16 @@
   "column_break_a",
   "status",
   "booking_type",
+  "market_segment",
   "company",
   "group_booking",
+  "itinerary",
+  "pays_own_charges",
   "source",
   "channel",
+  "source_tag",
   "ota_ref",
+  "ota_live_key",
   "idempotency_key",
   "hold_expires_on",
   "travel_agent",
@@ -48,6 +53,21 @@
   "actual_check_in",
   "column_break_d",
   "actual_check_out",
+  "check_out_business_date",
+  "booked_check_out_date",
+  "early_departure_reason",
+  "sb_checkin_record",
+  "checked_in_by",
+  "checked_in_at",
+  "room_assigned_by",
+  "room_assigned_at",
+  "cb_checkin_record",
+  "keys_issued_by",
+  "keys_issued_at",
+  "key_count",
+  "key_cards",
+  "room_charges_allowed",
+  "checkin_steps",
   "sb_money",
   "amount_before_tax",
   "tax_amount",
@@ -57,7 +77,10 @@
   "is_pay_at_hotel",
   "voucher",
   "discount_amount",
+  "voucher_cap",
   "auto_price",
+  "agreed_rate",
+  "price_kept_for",
   "sb_notes",
   "special_requests",
   "sb_precheckin",
@@ -74,6 +97,7 @@
   "precheckin_verified_on",
   "precheckin_link_sent",
   "eta",
+  "late_arrival",
   "sb_arrival",
   "arrival_mode",
   "arrival_ref",
@@ -89,11 +113,18 @@
   "sb_extras",
   "purpose",
   "extra_beds",
+  "over_capacity_guests",
+  "over_capacity_charge",
+  "over_capacity_reason",
+  "pets",
+  "levy_exempt",
   "infants",
   "cb_extras",
   "valet_parking",
   "early_checkin",
   "late_checkout",
+  "needs_accessible",
+  "needs_connecting",
   "sb_instructions",
   "instructions",
   "sb_occupants",
@@ -108,6 +139,8 @@
   "advance_due",
   "payment_policy",
   "quote_snapshot",
+  "night_rates",
+  "rate_lock_key",
   "access_released",
   "access_released_on"
  ],
@@ -162,11 +195,28 @@
    "label": "Channel"
   },
   {
+   "fieldname": "source_tag",
+   "fieldtype": "Data",
+   "label": "Source Tag",
+   "read_only": 1,
+   "in_standard_filter": 1,
+   "description": "The tag on the booking link the guest came from (src or utm_source)."
+  },
+  {
    "fieldname": "ota_ref",
    "fieldtype": "Data",
    "label": "OTA Booking Ref",
    "read_only": 1,
    "description": "The channel manager's booking id - modifications and cancellations match on it"
+  },
+  {
+   "fieldname": "ota_live_key",
+   "fieldtype": "Data",
+   "label": "OTA Live Key",
+   "unique": 1,
+   "read_only": 1,
+   "hidden": 1,
+   "description": "property and OTA reference while this stay is not cancelled and not a group room that shares the reference. Empty otherwise, so a duplicate delivery cannot insert a second live stay."
   },
   {
    "description": "Caller-supplied key so duplicate public/OTA book requests return the same reservation (ADR-007).",
@@ -274,6 +324,102 @@
    "read_only": 1
   },
   {
+   "fieldname": "check_out_business_date",
+   "fieldtype": "Date",
+   "label": "Check-out Business Date",
+   "read_only": 1,
+   "description": "The business date the guest checked out on: a checkout can be undone only until it moves on"
+  },
+  {
+   "fieldname": "booked_check_out_date",
+   "fieldtype": "Date",
+   "label": "Booked Check Out",
+   "read_only": 1,
+   "description": "The departure date before an early check-out shortened the stay"
+  },
+  {
+   "fieldname": "early_departure_reason",
+   "fieldtype": "Small Text",
+   "label": "Early Departure Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_checkin_record",
+   "fieldtype": "Section Break",
+   "label": "Check-in record",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "checked_in_by",
+   "fieldtype": "Link",
+   "label": "Checked In By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "checked_in_at",
+   "fieldtype": "Datetime",
+   "label": "Checked In At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "room_assigned_by",
+   "fieldtype": "Link",
+   "label": "Room Assigned By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "room_assigned_at",
+   "fieldtype": "Datetime",
+   "label": "Room Assigned At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_checkin_record",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "keys_issued_by",
+   "fieldtype": "Link",
+   "label": "Keys Issued By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "keys_issued_at",
+   "fieldtype": "Datetime",
+   "label": "Keys Issued At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "key_count",
+   "fieldtype": "Int",
+   "label": "Keys Issued",
+   "read_only": 1
+  },
+  {
+   "fieldname": "key_cards",
+   "fieldtype": "Small Text",
+   "label": "Key Card Numbers",
+   "read_only": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "room_charges_allowed",
+   "fieldtype": "Check",
+   "label": "Room Charges Allowed",
+   "description": "Off: outlets, laundry and minibar cannot post to this room; the guest settles at the outlet."
+  },
+  {
+   "fieldname": "checkin_steps",
+   "fieldtype": "Long Text",
+   "label": "Check-in Steps",
+   "hidden": 1,
+   "read_only": 1,
+   "description": "Who did each guided check-in step and when (JSON)."
+  },
+  {
    "fieldname": "sb_money",
    "fieldtype": "Section Break",
    "label": "Money"
@@ -327,6 +473,14 @@
    "options": "Individual\nGroup\nCorporate"
   },
   {
+   "fieldname": "market_segment",
+   "fieldtype": "Select",
+   "label": "Market Segment",
+   "options": "\nCorporate\nLeisure\nGroup\nMICE\nGovernment\nWedding\nLong Stay\nAirline Crew\nComplimentary\nHouse Use",
+   "in_standard_filter": 1,
+   "description": "Who the business is (corporate, leisure, group…), for revenue reports by segment"
+  },
+  {
    "fieldname": "company",
    "fieldtype": "Link",
    "label": "Company",
@@ -337,6 +491,22 @@
    "fieldtype": "Link",
    "label": "Group Booking",
    "options": "Group Booking"
+  },
+  {
+   "description": "A trip across several properties: this stay is one leg of it",
+   "fieldname": "itinerary",
+   "fieldtype": "Link",
+   "label": "Itinerary",
+   "options": "Itinerary",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "default": "0",
+   "description": "Group stay: this room's charges stay on its own bill, not the main room's",
+   "fieldname": "pays_own_charges",
+   "fieldtype": "Check",
+   "label": "Pays Own Charges"
   },
   {
    "fieldname": "meal_plan",
@@ -363,10 +533,36 @@
    "read_only": 1
   },
   {
+   "description": "This stay's share of a flat voucher spread over a multi-room booking. 0: the whole voucher.",
+   "fieldname": "voucher_cap",
+   "fieldtype": "Currency",
+   "hidden": 1,
+   "label": "Voucher Share",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "default": "1",
    "fieldname": "auto_price",
    "fieldtype": "Check",
    "label": "Auto Price"
+  },
+  {
+   "depends_on": "auto_price",
+   "description": "A nightly room rate the desk agreed (Revenue Manager / Hotel Admin). Replaces the rate card, demand premium and rate plan; taxes still apply.",
+   "fieldname": "agreed_rate",
+   "fieldtype": "Currency",
+   "label": "Agreed Nightly Rate",
+   "read_only": 1
+  },
+  {
+   "description": "Set by a room move that kept the price: what the stay was sold as then. While only its dates or meals change, the nights already booked keep their room price.",
+   "fieldname": "price_kept_for",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Price Kept For",
+   "no_copy": 1,
+   "read_only": 1
   },
   {
    "default": "0",
@@ -488,6 +684,13 @@
    "label": "Guest ETA"
   },
   {
+   "default": "0",
+   "description": "Guest is arriving late. The night audit holds a late arrival as Due In instead of marking it a no-show, and the next audit decides if they still have not arrived.",
+   "fieldname": "late_arrival",
+   "fieldtype": "Check",
+   "label": "Late Arrival"
+  },
+  {
    "fieldname": "travel_agent",
    "fieldtype": "Link",
    "label": "Travel Agent",
@@ -534,7 +737,7 @@
    "label": "Occupants"
   },
   {
-   "description": "Everyone staying in the room \u2014 the legal hotel register. Printed on the GRC.",
+   "description": "Everyone staying in the room — the legal hotel register. Printed on the GRC.",
    "fieldname": "occupants",
    "fieldtype": "Table",
    "label": "Occupants",
@@ -542,7 +745,7 @@
    "permlevel": 1
   },
   {
-   "description": "Extras chosen at booking \u2014 posted to the guest folio when it opens.",
+   "description": "Extras chosen at booking — posted to the guest folio when it opens.",
    "fieldname": "addons",
    "fieldtype": "Table",
    "label": "Add-ons",
@@ -605,6 +808,22 @@
    "label": "Quote Snapshot",
    "options": "JSON",
    "read_only": 1
+  },
+  {
+   "description": "The room rate confirmed for each night at booking. The folio bills these rates; later rate or season changes do not alter them. An amendment re-quotes them after the desk confirms the new price.",
+   "fieldname": "night_rates",
+   "fieldtype": "Table",
+   "label": "Confirmed Night Rates",
+   "options": "Reservation Night Rate",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rate_lock_key",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Rate Lock Key",
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "default": "0",
@@ -702,6 +921,38 @@
    "non_negative": 1
   },
   {
+   "fieldname": "over_capacity_guests",
+   "fieldtype": "Int",
+   "label": "Extra Guests By Arrangement",
+   "description": "How many guests above the room type's capacity this booking carries."
+  },
+  {
+   "fieldname": "over_capacity_charge",
+   "fieldtype": "Currency",
+   "label": "Extra Guest Charge / Night",
+   "description": "The amount agreed for those guests, per night. Posts to the folio with the room charge."
+  },
+  {
+   "fieldname": "over_capacity_reason",
+   "fieldtype": "Small Text",
+   "label": "Over-capacity Reason",
+   "description": "Required to book above the room type's capacity. Allowed only up to the extra beds the room type permits."
+  },
+  {
+   "default": "0",
+   "description": "Pets travelling with the party. Priced from the property's pet charge.",
+   "fieldname": "pets",
+   "fieldtype": "Int",
+   "label": "Pets"
+  },
+  {
+   "fieldname": "levy_exempt",
+   "fieldtype": "Check",
+   "label": "Exempt from the room levy",
+   "description": "E.g. a business traveller exempt from city tax.",
+   "default": "0"
+  },
+  {
    "fieldname": "infants",
    "fieldtype": "Int",
    "label": "Infants",
@@ -727,6 +978,17 @@
    "label": "Late Check-out Requested"
   },
   {
+   "fieldname": "needs_accessible",
+   "fieldtype": "Check",
+   "label": "Needs an Accessible Room"
+  },
+  {
+   "fieldname": "needs_connecting",
+   "fieldtype": "Check",
+   "label": "Wants Connecting Rooms",
+   "description": "Allocation puts two such stays of the same group or guest in a connecting pair."
+  },
+  {
    "fieldname": "sb_instructions",
    "fieldtype": "Section Break",
    "label": "Special instructions"
@@ -741,7 +1003,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-13 12:00:00.000000",
+ "modified": "2026-12-04 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Reservation",
@@ -758,7 +1020,15 @@
    "report": 1,
    "role": "System Manager",
    "share": 1,
-   "write": 1
+   "write": 1,
+   "check_in_out": 1,
+   "follow_instructions": 1,
+   "guided_check_in": 1,
+   "handle_stays": 1,
+   "plan_stays": 1,
+   "set_room_charges": 1,
+   "view_stays": 1,
+   "reinstate_checkout": 1
   },
   {
    "create": 1,
@@ -769,7 +1039,15 @@
    "report": 1,
    "role": "Hotel Admin",
    "share": 1,
-   "write": 1
+   "write": 1,
+   "check_in_out": 1,
+   "follow_instructions": 1,
+   "guided_check_in": 1,
+   "handle_stays": 1,
+   "plan_stays": 1,
+   "set_room_charges": 1,
+   "view_stays": 1,
+   "reinstate_checkout": 1
   },
   {
    "create": 1,
@@ -778,28 +1056,42 @@
    "read": 1,
    "report": 1,
    "role": "Front Desk",
-   "write": 1
+   "write": 1,
+   "check_in_out": 1,
+   "follow_instructions": 1,
+   "guided_check_in": 1,
+   "handle_stays": 1,
+   "plan_stays": 1,
+   "set_room_charges": 1,
+   "view_stays": 1,
+   "reinstate_checkout": 1
   },
   {
    "email": 1,
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Finance"
+   "role": "Finance",
+   "set_room_charges": 1,
+   "view_stays": 1,
+   "reinstate_checkout": 1
   },
   {
    "email": 1,
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Revenue Manager"
+   "role": "Revenue Manager",
+   "plan_stays": 1,
+   "view_stays": 1
   },
   {
    "email": 1,
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Housekeeping"
+   "role": "Housekeeping",
+   "follow_instructions": 1
   },
   {
    "create": 1,
@@ -808,14 +1100,29 @@
    "read": 1,
    "report": 1,
    "role": "Hotel Agent",
-   "write": 1
+   "write": 1,
+   "check_in_out": 1,
+   "follow_instructions": 1,
+   "handle_stays": 1,
+   "plan_stays": 1,
+   "view_stays": 1
   },
   {
    "email": 1,
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Housekeeping Supervisor"
+   "role": "Housekeeping Supervisor",
+   "follow_instructions": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "role": "Night Auditor",
+   "check_in_out": 1,
+   "guided_check_in": 1,
+   "set_room_charges": 1
   },
   {
    "permlevel": 1,

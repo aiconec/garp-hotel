@@ -5,12 +5,15 @@
 
 import { useState } from "react"
 import { Check, Copy, Link2, MessageCircle } from "lucide-react"
-import { call } from "../lib/api"
+import { call, newIdempotencyKey } from "../lib/api"
 import { serverError } from "../lib/resource"
 import { useCashierAuth } from "../lib/cashierAuth"
-import { cur, moneyLocale, useLocale } from "../lib/money"
-import { useT } from "../lib/i18n"
+import { cur, useLocale, fmtAmount } from "../lib/money"
+import { useT, t as translate } from "../lib/i18n"
 import { Button } from "./ui/button"
+import { CardNetworkPicker } from "./CardNetworkPicker"
+import { cardArgs, cardProblem, isCard } from "../lib/cardNetwork"
+
 
 export interface DepositState {
   pct: number
@@ -23,7 +26,7 @@ export interface DepositState {
 }
 
 const fmt = (n: number) =>
-  `${cur()}${Number(n || 0).toLocaleString(moneyLocale(), { maximumFractionDigits: 2 })}`
+  `${cur()}${fmtAmount(n || 0)}`
 
 const inputCls =
   "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm " +
@@ -42,7 +45,10 @@ export default function DepositPanel(props: {
   const [mode, setMode] = useState<"record" | "link" | null>(null)
   const [amount, setAmount] = useState(String(deposit.due || ""))
   const [payMode, setPayMode] = useState(loc.payment_modes[0] ?? "Cash")
+  const [card, setCard] = useState<{ network?: string; last4?: string }>({})
   const [reference, setReference] = useState("")
+  // one key per "Take advance": a retry after a lost response replays
+  const [advKey, setAdvKey] = useState(newIdempotencyKey)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [link, setLink] = useState<{ url: string; message: string; test_mode: boolean } | null>(
@@ -68,10 +74,14 @@ export default function DepositPanel(props: {
         amount: Number(amount),
         mode: payMode,
         reference: reference.trim() || undefined,
+        idempotency_key: advKey,
+        ...cardArgs(payMode, card.network, card.last4),
       })
+      setAdvKey(newIdempotencyKey())
       props.onChanged(r.deposit)
       setMode(null)
       setReference("")
+      setCard({})
     } catch (e) {
       setError(serverError(e))
     } finally {
@@ -148,7 +158,7 @@ export default function DepositPanel(props: {
             {deposit.pct > 0 ? t("Expected ({pct}%)", { pct: deposit.pct }) : t("Expected")}
           </dt>
           <dd className="font-semibold tabular-nums text-zinc-900">
-            {deposit.expected > 0 ? fmt(deposit.expected) : "—"}
+            {deposit.expected > 0 ? fmt(deposit.expected) : "-"}
           </dd>
         </div>
         <div>
@@ -232,6 +242,9 @@ export default function DepositPanel(props: {
                   </button>
                 ))}
               </div>
+              {isCard(payMode) && (
+                <CardNetworkPicker network={card.network} last4={card.last4} onChange={(patch) => setCard((c) => ({ ...c, ...patch }))} />
+              )}
               {payMode !== "Cash" && (
                 <input
                   className={inputCls}
@@ -241,7 +254,7 @@ export default function DepositPanel(props: {
                 />
               )}
               <div className="flex gap-2">
-                <Button disabled={busy || !(Number(amount) > 0)} onClick={record}>
+                <Button disabled={busy || !(Number(amount) > 0) || !!cardProblem(payMode, card.network, card.last4)} onClick={record}>
                   {busy ? t("Saving…") : t("Record {amt}", { amt: fmt(Number(amount) || 0) })}
                 </Button>
                 <Button variant="ghost" onClick={() => setMode(null)}>
@@ -265,7 +278,7 @@ export default function DepositPanel(props: {
           {mode === "link" && link && (
             <div className="space-y-2">
               <p className="break-all rounded-md border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-700">
-                {link.message}
+                {translate(link.message)}
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -290,9 +303,7 @@ export default function DepositPanel(props: {
                     target="_blank"
                     rel="noreferrer"
                   >
-                    <MessageCircle className="size-4" aria-hidden />
-                    WhatsApp
-                  </a>
+                    <MessageCircle className="size-4" aria-hidden />{translate("WhatsApp")}</a>
                 )}
                 {link.test_mode && (
                   <Button variant="ghost" disabled={busy} onClick={simulate}>
@@ -310,7 +321,7 @@ export default function DepositPanel(props: {
 
       {error && (
         <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          {error}
+          {translate(error)}
         </div>
       )}
     </div>

@@ -17,11 +17,14 @@
   "source",
   "sb_where",
   "room",
+  "linked_to",
   "reservation",
   "column_break_b",
   "guest",
   "guest_name",
   "assigned_to_user",
+  "assigned_by",
+  "assigned_at",
   "sb_detail",
   "description",
   "sb_sla",
@@ -29,7 +32,10 @@
   "resolved_on",
   "column_break_c",
   "breached",
-  "resolution_note"
+  "first_response_at",
+  "resolution_note",
+  "resolved_by",
+  "reopened_count"
  ],
  "fields": [
   {
@@ -94,6 +100,14 @@
    "fieldtype": "Link",
    "label": "Room",
    "options": "Room"
+  },
+  {
+   "description": "The first ticket of a problem shared by several rooms (for example the Wi-Fi on a whole floor). Each room keeps its own ticket; they are linked through this one.",
+   "fieldname": "linked_to",
+   "fieldtype": "Link",
+   "label": "Linked to",
+   "options": "Service Ticket",
+   "search_index": 1
   },
   {
    "fieldname": "reservation",
@@ -169,12 +183,45 @@
    "fieldname": "resolution_note",
    "fieldtype": "Small Text",
    "label": "Resolution Note"
+  },
+  {
+   "fieldname": "assigned_by",
+   "fieldtype": "Link",
+   "label": "Assigned By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "assigned_at",
+   "fieldtype": "Datetime",
+   "label": "Assigned At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "first_response_at",
+   "fieldtype": "Datetime",
+   "label": "First Response At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "resolved_by",
+   "fieldtype": "Link",
+   "label": "Resolved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reopened_count",
+   "fieldtype": "Int",
+   "label": "Times Reopened",
+   "default": "0",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-09-28 12:51:22.820746",
+ "modified": "2026-12-03 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Service Ticket",
@@ -191,7 +238,9 @@
    "report": 1,
    "role": "System Manager",
    "share": 1,
-   "write": 1
+   "write": 1,
+   "handle_requests": 1,
+   "work_requests": 1
   },
   {
    "create": 1,
@@ -202,7 +251,9 @@
    "report": 1,
    "role": "Hotel Admin",
    "share": 1,
-   "write": 1
+   "write": 1,
+   "handle_requests": 1,
+   "work_requests": 1
   },
   {
    "create": 1,
@@ -211,7 +262,9 @@
    "read": 1,
    "report": 1,
    "role": "Front Desk",
-   "write": 1
+   "write": 1,
+   "handle_requests": 1,
+   "work_requests": 1
   },
   {
    "email": 1,
@@ -219,7 +272,8 @@
    "read": 1,
    "report": 1,
    "role": "Housekeeping",
-   "write": 1
+   "write": 1,
+   "work_requests": 1
   },
   {
    "create": 1,
@@ -228,7 +282,9 @@
    "read": 1,
    "report": 1,
    "role": "Hotel Agent",
-   "write": 1
+   "write": 1,
+   "handle_requests": 1,
+   "work_requests": 1
   },
   {
    "email": 1,
@@ -236,7 +292,8 @@
    "read": 1,
    "report": 1,
    "role": "Housekeeping Supervisor",
-   "write": 1
+   "write": 1,
+   "work_requests": 1
   }
  ],
  "row_format": "Dynamic",

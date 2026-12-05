@@ -10,6 +10,7 @@
  "field_order": [
   "property_name",
   "legal_name",
+  "short_code",
   "property_kind",
   "column_break_a",
   "phone",
@@ -27,6 +28,8 @@
   "currency",
   "checkin_time",
   "checkout_time",
+  "auto_check_in",
+  "auto_check_out",
   "minimum_nights",
   "booking_mode",
   "hold_minutes",
@@ -35,7 +38,16 @@
   "cleaning_fee_taxable",
   "room_levy_label",
   "room_levy_percent",
+  "room_levy_basis",
+  "room_levy_amount",
+  "room_levy_max_nights",
+  "room_levy_children_exempt",
+  "room_levy_child_exempt_age",
   "room_levy_taxable",
+  "rates_include_levy",
+  "levy_room_only",
+  "whole_price_follows_dates",
+  "default_company_billing",
   "access_instructions",
   "require_precheckin_for_access",
   "hourly_view_start",
@@ -43,6 +55,8 @@
   "auto_send_checkin_links",
   "column_break_c",
   "gstin",
+  "permit_id",
+  "invoice_footer",
   "disabled",
   "locale",
   "sb_gst",
@@ -59,6 +73,7 @@
   "advance_percent",
   "registration_fee",
   "require_cashier_pin",
+  "petty_cash_float",
   "business_date",
   "showcase_description",
   "hero_image",
@@ -75,7 +90,13 @@
   "sell_message",
   "free_cancel_days",
   "cancellation_fee",
+  "cancellation_tiers",
   "no_show_charge",
+  "no_show_timing",
+  "protect_late_arrivals",
+  "waive_no_show_fee_for_ota",
+  "no_show_credit_default",
+  "non_guaranteed_release_time",
   "deposit_pct",
   "driving_directions",
   "latitude",
@@ -83,14 +104,25 @@
   "gallery",
   "house_rules",
   "pets_policy",
+  "pets_allowed",
+  "pet_charge",
+  "pet_charge_basis",
   "children_policy",
   "extra_bed_policy",
   "faqs",
   "meta_title",
   "meta_description",
+  "booking_language",
   "og_image",
   "page_slug",
-  "overbooking_pct"
+  "ga4_measurement_id",
+  "meta_pixel_id",
+  "overbooking_pct",
+  "setup_wants",
+  "mcp_section",
+  "mcp_enabled",
+  "mcp_read_only",
+  "mcp_blocked_tools"
  ],
  "fields": [
   {
@@ -105,6 +137,14 @@
    "fieldname": "legal_name",
    "fieldtype": "Data",
    "label": "Legal Name"
+  },
+  {
+   "description": "2 to 6 letters or digits. Numbers allowance vouchers (ALW-<code>-YY-#####). Changing it starts a new voucher series.",
+   "fieldname": "short_code",
+   "fieldtype": "Data",
+   "label": "Short Code",
+   "length": 6,
+   "unique": 1
   },
   {
    "default": "Hotel",
@@ -205,6 +245,20 @@
    "label": "Check-out Time"
   },
   {
+   "default": "0",
+   "description": "Vacation rentals without a reception: a Confirmed stay with a room is checked in by the system on its arrival date at the check-in time. Missing ID, registration or payment do not block it (they stay open on the stay). The night audit then no longer marks No Shows; staff set those by hand.",
+   "fieldname": "auto_check_in",
+   "fieldtype": "Check",
+   "label": "Check in Arrivals Automatically"
+  },
+  {
+   "default": "0",
+   "description": "A guest in house is checked out by the system on the departure date at the check-out time, only when nothing is owed. A stay with an open balance is left for staff.",
+   "fieldname": "auto_check_out",
+   "fieldtype": "Check",
+   "label": "Check out Departures Automatically"
+  },
+  {
    "default": "1",
    "fieldname": "minimum_nights",
    "fieldtype": "Int",
@@ -249,20 +303,81 @@
   {
    "fieldname": "room_levy_label",
    "fieldtype": "Data",
-   "label": "Room levy name",
-   "description": "A per-night levy charged on the room rate - municipality fee (Saudi Arabia, UAE), tourism or city tax. Leave the % at 0 when none applies."
+   "label": "Levy name",
+   "description": "A levy charged on the room rate - municipality fee (Saudi Arabia, UAE), tourism or city tax, or a service charge. Leave the % at 0 when none applies."
   },
   {
    "fieldname": "room_levy_percent",
    "fieldtype": "Percent",
-   "label": "Room levy %",
+   "label": "Levy %",
    "default": "0"
+  },
+  {
+   "fieldname": "room_levy_basis",
+   "fieldtype": "Select",
+   "label": "Levy is charged",
+   "options": "Percent of room rate\nPer person per night\nPer night",
+   "default": "Percent of room rate"
+  },
+  {
+   "fieldname": "room_levy_amount",
+   "fieldtype": "Currency",
+   "label": "Levy amount",
+   "description": "Per person per night, or per night, when the levy is a fixed amount."
+  },
+  {
+   "fieldname": "room_levy_max_nights",
+   "fieldtype": "Int",
+   "label": "Levy at most (nights)",
+   "description": "0 = every night."
+  },
+  {
+   "fieldname": "room_levy_children_exempt",
+   "fieldtype": "Check",
+   "label": "Children pay no levy",
+   "default": "0"
+  },
+  {
+   "fieldname": "room_levy_child_exempt_age",
+   "fieldtype": "Int",
+   "label": "Children up to this age pay no levy",
+   "default": "0",
+   "description": "0 = off. Per person levy: children at or under this age, going by the ages on the stay's guests, are left out."
   },
   {
    "fieldname": "room_levy_taxable",
    "fieldtype": "Check",
    "label": "VAT / tax applies to the levy",
    "default": "1"
+  },
+  {
+   "fieldname": "rates_include_levy",
+   "fieldtype": "Check",
+   "label": "Displayed rates include the levy",
+   "default": "0",
+   "description": "On: configured prices already contain the levy; the engine backs the levy out of the price and shows it as its own line. Only has an effect when the levy % is above 0."
+  },
+  {
+   "default": "1",
+   "description": "On: the levy is added to room charges only. Off: it is also added to extra guests, meal plans and other charges on the guest's bill, such as mini bar and laundry. Café and banquet bills keep their own service charge.",
+   "fieldname": "levy_room_only",
+   "fieldtype": "Check",
+   "label": "Levy applies to room only"
+  },
+  {
+   "fieldname": "whole_price_follows_dates",
+   "fieldtype": "Check",
+   "label": "A booking priced as a whole follows new dates",
+   "default": "1",
+   "description": "On: when a booking sold at a total (an OTA total, an agent total, an amount typed by the desk) is extended or shortened, Kamra adds or removes nights at that day's rate and asks you to confirm the new total. Off: the booking keeps its total."
+  },
+  {
+   "default": "Room and F&B (liquor to guest)",
+   "description": "What a credit company pays when it has no billing rules of its own. Explicit rules always win; liquor never bills to a company.",
+   "fieldname": "default_company_billing",
+   "fieldtype": "Select",
+   "label": "Default company billing",
+   "options": "Room and F&B (liquor to guest)\nRoom only\nEverything except liquor\nNothing (guest pays unless rules say so)"
   },
   {
    "description": "Released to the guest only after payment, deposit, and optional pre-check-in gates pass.",
@@ -304,6 +419,18 @@
    "label": "GSTIN"
   },
   {
+   "fieldname": "permit_id",
+   "fieldtype": "Data",
+   "label": "Permit / Registration ID",
+   "description": "Short-term rental permit or city register number. Shown on the public booking page."
+  },
+  {
+   "description": "Printed at the foot of every invoice, under the tax note - e.g. CIN and bank details for transfers.",
+   "fieldname": "invoice_footer",
+   "fieldtype": "Small Text",
+   "label": "Invoice Footer"
+  },
+  {
    "default": "0",
    "fieldname": "disabled",
    "fieldtype": "Check",
@@ -332,7 +459,7 @@
    "default": "7500",
    "fieldname": "gst_slab_threshold",
    "fieldtype": "Currency",
-   "label": "Slab Threshold (\u20b9/night)"
+   "label": "Slab Threshold (₹/night)"
   },
   {
    "default": "5",
@@ -404,6 +531,13 @@
    "default": "0"
   },
   {
+   "fieldname": "petty_cash_float",
+   "fieldtype": "Currency",
+   "label": "Petty cash float",
+   "default": "0",
+   "description": "Standing imprest for this property only. Each hotel keeps its own petty cash box and vouchers."
+  },
+  {
    "fieldname": "business_date",
    "fieldtype": "Date",
    "label": "Business Date",
@@ -418,7 +552,7 @@
    "fieldname": "hero_image",
    "fieldtype": "Attach Image",
    "label": "Hero Image",
-   "description": "1920\u00d71080px (16:9 landscape), JPG or WebP under 2 MB. The big photo at the top of the booking page."
+   "description": "1920×1080px (16:9 landscape), JPG or WebP under 2 MB. The big photo at the top of the booking page."
   },
   {
    "fieldname": "star_category",
@@ -443,7 +577,7 @@
    "label": "Property Amenities (public)"
   },
   {
-   "description": "Square, 512\u00d7512px. PNG or SVG with a transparent background. Shown on the booking page and invoices.",
+   "description": "Square, 512×512px. PNG or SVG with a transparent background. Shown on the booking page and invoices.",
    "fieldname": "logo_url",
    "fieldtype": "Attach Image",
    "label": "Logo"
@@ -506,11 +640,54 @@
    "options": "None\nFirst Night\nFull Stay"
   },
   {
+   "fieldname": "cancellation_tiers",
+   "fieldtype": "Table",
+   "label": "Cancellation Tiers",
+   "options": "Cancellation Tier",
+   "description": "Leave empty to use the single free-cancellation window above. Add bands for a tiered policy, e.g. 7 days / 0%, 3 days / 50%, 0 days / 100%."
+  },
+  {
    "default": "First Night",
    "fieldname": "no_show_charge",
    "fieldtype": "Select",
    "label": "No-show Charge",
    "options": "None\nFirst Night\nFull Stay"
+  },
+  {
+   "default": "At audit for arrival date",
+   "description": "When an arrival that never checked in becomes a No Show. At audit for arrival date: the night audit that closes the arrival date marks it. One day later: it stays Due In until the audit of the following day.",
+   "fieldname": "no_show_timing",
+   "fieldtype": "Select",
+   "label": "No-show Timing",
+   "options": "At audit for arrival date\nOne day later"
+  },
+  {
+   "default": "1",
+   "description": "When on, an arrival due on the date being closed is held as Due In, not marked a No Show, if it is flagged Late Arrival, or its ETA (property local time; times before 06:00 mean after midnight) is later than the moment the audit runs. A held arrival is marked a No Show at the next audit if it still has not checked in.",
+   "fieldname": "protect_late_arrivals",
+   "fieldtype": "Check",
+   "label": "Protect Late Arrivals"
+  },
+  {
+   "default": "1",
+   "description": "Skip the no-show fee for bookings from an OTA or channel (source OTA, a channel or an OTA reference), because the OTA collects under its own policy. The reservation is still marked No Show.",
+   "fieldname": "waive_no_show_fee_for_ota",
+   "fieldtype": "Check",
+   "label": "Waive No-show Fee for OTA Bookings"
+  },
+  {
+   "default": "Refund",
+   "description": "When a no-show paid more than the no-show fee, what the desk is offered first for the rest: refund it to the guest, or keep it as a forfeited deposit. The desk picks and gives a reason; the night audit pack lists no-shows still in credit.",
+   "fieldname": "no_show_credit_default",
+   "fieldtype": "Select",
+   "label": "No-show Credit Default",
+   "options": "Refund\nKeep as forfeited deposit"
+  },
+  {
+   "description": "Blank = off. At this local time, today's arrivals that are not guaranteed are cancelled with no fee and the room is released. Guaranteed means: an advance paid, a payment or deposit on the folio, an OTA or channel booking, or a company (corporate) booking. Bookings made after the release time and stays flagged Late Arrival are left alone.",
+   "fieldname": "non_guaranteed_release_time",
+   "fieldtype": "Time",
+   "label": "Release Non-guaranteed Arrivals At"
   },
   {
    "default": "0",
@@ -551,6 +728,29 @@
    "label": "Pets Policy"
   },
   {
+   "default": "0",
+   "description": "Lets guests and the desk add pets to a booking. Unchecked, a booking with pets is refused.",
+   "fieldname": "pets_allowed",
+   "fieldtype": "Check",
+   "label": "Pets Allowed"
+  },
+  {
+   "default": "0",
+   "depends_on": "pets_allowed",
+   "description": "Charge per pet, added to the quote as its own line. 0 = pets stay free.",
+   "fieldname": "pet_charge",
+   "fieldtype": "Currency",
+   "label": "Pet Charge"
+  },
+  {
+   "default": "Per stay",
+   "depends_on": "pets_allowed",
+   "fieldname": "pet_charge_basis",
+   "fieldtype": "Select",
+   "label": "Pet Charge Basis",
+   "options": "Per stay\nPer night"
+  },
+  {
    "fieldname": "children_policy",
    "fieldtype": "Small Text",
    "label": "Children Policy"
@@ -577,10 +777,16 @@
    "label": "Meta Description"
   },
   {
+   "fieldname": "booking_language",
+   "fieldtype": "Data",
+   "label": "Booking Engine Language",
+   "description": "Language guests see first on the booking page and self check-in. Empty: the guest's browser language, when that language is switched on. Guests can still switch among the languages in Settings, Languages."
+  },
+  {
    "fieldname": "og_image",
    "fieldtype": "Attach Image",
    "label": "OG Image",
-   "description": "Exactly 1200\u00d7630px, JPG or PNG. What WhatsApp, Google and social previews show when the booking page is shared."
+   "description": "Exactly 1200×630px, JPG or PNG. What WhatsApp, Google and social previews show when the booking page is shared."
   },
   {
    "fieldname": "page_slug",
@@ -588,16 +794,61 @@
    "label": "Page Slug"
   },
   {
+   "description": "GA4 measurement ID (G-XXXXXXXXXX). Loads on the public booking pages only after the guest accepts.",
+   "fieldname": "ga4_measurement_id",
+   "fieldtype": "Data",
+   "label": "GA4 Measurement ID"
+  },
+  {
+   "description": "Meta Pixel ID (digits only). Loads on the public booking pages only after the guest accepts.",
+   "fieldname": "meta_pixel_id",
+   "fieldtype": "Data",
+   "label": "Meta Pixel ID"
+  },
+  {
    "fieldname": "overbooking_pct",
    "fieldtype": "Percent",
    "label": "Overbooking Allowance %",
    "description": "Sell unassigned bookings above physical capacity by this much (0 = never overbook). Room types can override."
+  },
+  {
+   "fieldname": "setup_wants",
+   "fieldtype": "Small Text",
+   "label": "Setup Wishlist",
+   "hidden": 1,
+   "description": "What was asked for during setup (e.g. channel-manager), so the Finish setup list can remind."
+  },
+  {
+   "fieldname": "mcp_section",
+   "fieldtype": "Section Break",
+   "label": "AI access (MCP)",
+   "collapsible": 1
+  },
+  {
+   "default": "1",
+   "description": "Let staff with MCP Read or MCP Manage connect Claude or another MCP client to this property. The site setting kamra_mcp_disabled still turns MCP off everywhere.",
+   "fieldname": "mcp_enabled",
+   "fieldtype": "Check",
+   "label": "AI access over MCP"
+  },
+  {
+   "default": "0",
+   "description": "AI clients can look but never change anything at this property, whatever the person's MCP role.",
+   "fieldname": "mcp_read_only",
+   "fieldtype": "Check",
+   "label": "Block write tools"
+  },
+  {
+   "description": "Tool names AI clients may not use at this property, as a JSON list. Managed under Settings, AI access (MCP).",
+   "fieldname": "mcp_blocked_tools",
+   "fieldtype": "Small Text",
+   "label": "Blocked MCP tools"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-19 12:00:00.000000",
+ "modified": "2026-12-04 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Property",
@@ -614,7 +865,31 @@
    "report": 1,
    "role": "System Manager",
    "share": 1,
-   "write": 1
+   "write": 1,
+   "configure": 1,
+   "edit_settings": 1,
+   "go_live": 1,
+   "upload_images": 1,
+   "use_console": 1,
+   "use_settings": 1,
+   "verify_tax_id": 1,
+   "view_briefing": 1,
+   "view_dashboard": 1,
+   "view_flash": 1,
+   "view_locale": 1,
+   "view_performance": 1,
+   "view_snapshot": 1,
+   "app_front_desk": 1,
+   "app_housekeeping": 1,
+   "app_operations": 1,
+   "app_fnb": 1,
+   "app_events": 1,
+   "app_revenue": 1,
+   "app_finance": 1,
+   "app_booking_engine": 1,
+   "app_admin": 1,
+   "view_modules": 1,
+   "view_settings": 1
   },
   {
    "create": 1,
@@ -625,49 +900,175 @@
    "report": 1,
    "role": "Hotel Admin",
    "share": 1,
-   "write": 1
+   "write": 1,
+   "configure": 1,
+   "edit_settings": 1,
+   "go_live": 1,
+   "upload_images": 1,
+   "use_console": 1,
+   "use_settings": 1,
+   "verify_tax_id": 1,
+   "view_briefing": 1,
+   "view_dashboard": 1,
+   "view_flash": 1,
+   "view_locale": 1,
+   "view_performance": 1,
+   "view_snapshot": 1,
+   "app_front_desk": 1,
+   "app_housekeeping": 1,
+   "app_operations": 1,
+   "app_fnb": 1,
+   "app_events": 1,
+   "app_revenue": 1,
+   "app_finance": 1,
+   "app_booking_engine": 1,
+   "app_admin": 1,
+   "view_modules": 1,
+   "view_settings": 1
   },
   {
    "email": 1,
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Front Desk"
+   "role": "Front Desk",
+   "upload_images": 1,
+   "use_console": 1,
+   "use_settings": 1,
+   "verify_tax_id": 1,
+   "view_briefing": 1,
+   "view_dashboard": 1,
+   "view_locale": 1,
+   "view_snapshot": 1,
+   "app_front_desk": 1,
+   "app_housekeeping": 1,
+   "app_operations": 1,
+   "app_fnb": 1,
+   "app_events": 1,
+   "app_finance": 1,
+   "view_modules": 1,
+   "view_settings": 1
   },
   {
    "email": 1,
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Finance"
+   "role": "Finance",
+   "edit_settings": 1,
+   "go_live": 1,
+   "use_console": 1,
+   "use_settings": 1,
+   "verify_tax_id": 1,
+   "view_briefing": 1,
+   "view_dashboard": 1,
+   "view_flash": 1,
+   "view_locale": 1,
+   "view_performance": 1,
+   "view_snapshot": 1,
+   "app_fnb": 1,
+   "app_finance": 1,
+   "view_modules": 1,
+   "view_settings": 1
   },
   {
    "email": 1,
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Revenue Manager"
+   "role": "Revenue Manager",
+   "edit_settings": 1,
+   "use_console": 1,
+   "use_settings": 1,
+   "view_dashboard": 1,
+   "view_locale": 1,
+   "view_performance": 1,
+   "view_snapshot": 1,
+   "app_events": 1,
+   "app_revenue": 1,
+   "app_booking_engine": 1,
+   "view_modules": 1,
+   "view_settings": 1,
+   "view_flash": 1
   },
   {
    "email": 1,
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Housekeeping"
+   "role": "Housekeeping",
+   "use_console": 1,
+   "use_settings": 1,
+   "view_locale": 1,
+   "app_housekeeping": 1,
+   "view_modules": 1,
+   "view_settings": 1
   },
   {
    "email": 1,
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Hotel Agent"
+   "role": "Hotel Agent",
+   "upload_images": 1,
+   "use_console": 1,
+   "view_briefing": 1,
+   "view_dashboard": 1,
+   "view_flash": 1,
+   "view_locale": 1,
+   "view_performance": 1,
+   "view_snapshot": 1,
+   "view_modules": 1
   },
   {
    "email": 1,
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Housekeeping Supervisor"
+   "role": "Housekeeping Supervisor",
+   "edit_settings": 1,
+   "use_console": 1,
+   "use_settings": 1,
+   "view_locale": 1,
+   "app_housekeeping": 1,
+   "view_modules": 1,
+   "view_settings": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "role": "Night Auditor",
+   "use_console": 1,
+   "view_flash": 1,
+   "view_locale": 1,
+   "view_snapshot": 1,
+   "app_front_desk": 1,
+   "app_finance": 1,
+   "view_modules": 1,
+   "view_dashboard": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "role": "F&B Manager",
+   "view_modules": 1,
+   "view_settings": 1,
+   "edit_settings": 1,
+   "view_locale": 1,
+   "app_fnb": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "role": "Kamra Service Account",
+   "view_locale": 1
+  },
+  {
+   "read": 1,
+   "role": "Owner"
   }
  ],
  "row_format": "Dynamic",

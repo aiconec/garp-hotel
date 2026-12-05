@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* Theme toggle uses <html class="dark"> (see lib/theme.ts). Without this,
+   Tailwind v4's dark: variants follow prefers-color-scheme — or worse, paint
+   dark:bg-* as always-on — so the Agent composer goes black on a light theme. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   /* BizConnect.id Hotel brand: the BizConnect.id violet (upstream Kamra used hotel green), warm neutrals */
   --color-brand-50: #f5f3ff;
@@ -7,6 +12,16 @@
   --color-brand-600: #7c3aed;
   --color-brand-700: #6d28d9;
   --color-brand-900: #4c1d95;
+
+  /* CJK fallbacks. Tailwind's default sans stack stops at system-ui, which on
+     some Linux/distro images resolves to a face without Han glyphs. Naming the
+     common Simplified Chinese faces keeps 简体中文 identical across Windows,
+     macOS and the Docker image that renders print/PDF output. Latin text still
+     resolves first, so English typography is unchanged. */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "Noto Sans", "Noto Sans SC", "PingFang SC",
+    "Microsoft YaHei", "Hiragino Sans GB", "Source Han Sans SC",
+    "WenQuanYi Micro Hei", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
 
   /* Neutrals carry a faint warm bias so the greys read as chosen, not the
      stock cool zinc. Dark mode + print remap these below. */
@@ -17,18 +32,6 @@
 
 html {
   font-feature-settings: "tnum" 1; /* tabular numbers for counts and money */
-  --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2371717a' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
-}
-
-/* The native select caret sits flush against the border; draw our own with
-   room to breathe. Unlayered on purpose so it beats the px-* utilities. */
-select:not([multiple]) {
-  appearance: none;
-  padding-inline-end: 2.25em;
-  background-image: var(--select-caret);
-  background-repeat: no-repeat;
-  background-position: right 0.75em center;
-  background-size: 1em;
 }
 
 /* Dark mode: every utility reads its color from a CSS variable, so
@@ -36,7 +39,6 @@ select:not([multiple]) {
    use bg-black so they stay dark in both themes. */
 .dark {
   color-scheme: dark;
-  --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23a7a7b0' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
   --color-white: #1c1c1f;
   --color-zinc-50: #151517;
   --color-zinc-100: #232326;
@@ -132,6 +134,31 @@ body {
   @apply bg-zinc-50 text-zinc-900 antialiased;
 }
 
+/* Dropdowns: the browser's own arrow sits flush against the border. Draw
+   our own chevron with room around it. Unlayered on purpose - it outranks
+   Tailwind's padding utilities (px-3 etc.), so every select gets the space
+   without touching each screen. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-end: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2378716c' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.7rem center;
+  background-size: 1rem 1rem;
+  text-overflow: ellipsis;
+}
+[dir="rtl"] select:not([multiple]):not([size]) {
+  background-position: left 0.7rem center;
+}
+.dark select:not([multiple]):not([size]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23a8a29e' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+}
+select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 @keyframes sheet-in {
   from {
     transform: translateX(100%);
@@ -163,6 +190,12 @@ body {
   .animate-fade-in {
     animation: none;
   }
+}
+
+/* The audit pack and other report sheets print on A4. */
+@page {
+  size: A4;
+  margin: 14mm 12mm;
 }
 
 @media print {

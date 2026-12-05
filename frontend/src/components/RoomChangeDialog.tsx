@@ -7,10 +7,11 @@ import { useEffect, useMemo, useState } from "react"
 import { ArrowRight, BedDouble, Loader2, Search, X } from "lucide-react"
 import { call } from "../lib/api"
 import { serverError } from "../lib/resource"
-import { cur, moneyLocale } from "../lib/money"
-import { useT } from "../lib/i18n"
+import { cur, fmtAmount } from "../lib/money"
+import { useT, t as translate } from "../lib/i18n"
 import { cn } from "../lib/utils"
 import { Button } from "./ui/button"
+
 
 interface MovableRoom {
   name: string
@@ -32,7 +33,12 @@ interface Preview {
   difference: number
   auto_price: boolean
   in_house: boolean
+  can_set_rate: boolean
 }
+
+/** What the guest pays after the move: the new room's rate, what they pay
+ *  now, or a nightly rate typed in (Revenue Manager / admins). */
+type RateMode = "destination" | "source" | "custom"
 
 const REASONS = ["Guest request", "Upgrade", "Maintenance", "Noise / complaint", "Other"]
 
@@ -44,11 +50,14 @@ const hkTone: Record<string, string> = {
 }
 
 const money = (n: number) =>
-  `${cur()}${Math.abs(n).toLocaleString(moneyLocale(), { maximumFractionDigits: 2 })}`
+  `${cur()}${fmtAmount(Math.abs(n))}`
 
 export default function RoomChangeDialog(props: {
   reservation: string
   currentRoomNumber?: string | null
+  /** Pre-pick this room (a bar dropped on its row on the tape chart). The
+   *  price preview and the reason still come before the move. */
+  initialRoom?: string | null
   onClose: () => void
   onMoved: (r: { room: string; room_type: string }) => void
 }) {
@@ -58,6 +67,9 @@ export default function RoomChangeDialog(props: {
   const [q, setQ] = useState("")
   const [pick, setPick] = useState<MovableRoom | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
+  const [rateMode, setRateMode] = useState<RateMode>("destination")
+  const [agreedRate, setAgreedRate] = useState("")
+  const [canSetRate, setCanSetRate] = useState(false)
   const [reason, setReason] = useState(REASONS[0])
   const [note, setNote] = useState("")
   const [busy, setBusy] = useState(false)
@@ -65,24 +77,39 @@ export default function RoomChangeDialog(props: {
 
   useEffect(() => {
     call<MovableRoom[]>("kamra.api.movable_rooms", { reservation: props.reservation })
-      .then(setRooms)
+      .then((list) => {
+        setRooms(list)
+        const want = props.initialRoom && list.find((r) => r.name === props.initialRoom)
+        if (!want || want.current) return
+        if (!want.same_type) setScope("all")
+        if (want.free) setPick(want)
+        else setError(t("Room {room} is booked for these dates.", { room: want.room_number }))
+      })
       .catch((e) => setError(serverError(e)))
-  }, [props.reservation])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.reservation, props.initialRoom])
 
   useEffect(() => {
     setPreview(null)
-    if (!pick) return
+    if (!pick || (rateMode === "custom" && !(Number(agreedRate) > 0))) return
     let live = true
     call<Preview>("kamra.api.room_move_preview", {
       reservation: props.reservation,
       new_room: pick.name,
+      rate_mode: rateMode,
+      agreed_rate: rateMode === "custom" ? Number(agreedRate) : undefined,
     })
-      .then((p) => live && setPreview(p))
+      .then((p) => {
+        if (!live) return
+        setPreview(p)
+        setCanSetRate(p.can_set_rate)
+        setError(null)
+      })
       .catch((e) => live && setError(serverError(e)))
     return () => {
       live = false
     }
-  }, [pick, props.reservation])
+  }, [pick, props.reservation, rateMode, agreedRate])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && props.onClose()
@@ -121,6 +148,11 @@ export default function RoomChangeDialog(props: {
         reservation: props.reservation,
         new_room: pick.name,
         reason: note.trim() ? `${reason}: ${note.trim()}` : reason,
+        // the dialog shows the re-priced total before this button; pressing
+        // it is the confirmation the server asks for
+        confirm_price: 1,
+        rate_mode: rateMode,
+        agreed_rate: rateMode === "custom" ? Number(agreedRate) : undefined,
       })
       props.onMoved(r)
       props.onClose()
@@ -132,6 +164,7 @@ export default function RoomChangeDialog(props: {
   }
 
   const freeCount = (rooms ?? []).filter((r) => r.free && !r.current).length
+  const currentType = (rooms ?? []).find((r) => r.current)?.room_type_name
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={t("Change room")}>
@@ -143,7 +176,7 @@ export default function RoomChangeDialog(props: {
             <p className="text-sm text-zinc-500">
               {props.currentRoomNumber
                 ? t("Now in {room} · {n} rooms free for these dates", {
-                    room: props.currentRoomNumber,
+                    room: currentType ? `${props.currentRoomNumber} (${currentType})` : props.currentRoomNumber,
                     n: freeCount,
                   })
                 : t("{n} rooms free for these dates", { n: freeCount })}
@@ -173,7 +206,7 @@ export default function RoomChangeDialog(props: {
                   scope === k ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500",
                 )}
               >
-                {label}
+                {translate(label)}
               </button>
             ))}
           </div>
@@ -213,8 +246,8 @@ export default function RoomChangeDialog(props: {
                       type="button"
                       disabled={!r.free}
                       aria-pressed={pick?.name === r.name}
-                      onClick={() => setPick(r)}
-                      title={r.free ? undefined : t("Booked for these dates")}
+                      onClick={() => { setPick(r); setError(null) }}
+                      title={(r.free ? undefined : t("Booked for these dates"))}
                       className={cn(
                         "rounded-lg border px-2.5 py-2 text-left transition-colors",
                         !r.free && "cursor-not-allowed border-dashed border-zinc-200 bg-zinc-50 opacity-50",
@@ -232,7 +265,7 @@ export default function RoomChangeDialog(props: {
                           r.free ? hkTone[r.housekeeping_status ?? ""] ?? "bg-zinc-100 text-zinc-600" : "bg-zinc-100 text-zinc-500",
                         )}
                       >
-                        {r.free ? t(r.housekeeping_status || "—") : t("Booked")}
+                        {r.free ? t(r.housekeeping_status || "-") : t("Booked")}
                       </span>
                     </button>
                   ))}
@@ -246,7 +279,7 @@ export default function RoomChangeDialog(props: {
           {pick && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               <span className="font-medium text-zinc-900">
-                {props.currentRoomNumber ?? "—"} <ArrowRight className="inline size-3.5" aria-hidden /> {pick.room_number}
+                {props.currentRoomNumber ?? "-"}{currentType ? ` (${currentType})` : ""} <ArrowRight className="inline size-3.5" aria-hidden /> {pick.room_number} ({pick.room_type_name})
               </span>
               {preview ? (
                 preview.difference === 0 ? (
@@ -268,6 +301,44 @@ export default function RoomChangeDialog(props: {
                 )
               ) : (
                 <Loader2 className="size-4 animate-spin text-zinc-400" aria-label={t("Checking price")} />
+              )}
+              {(preview ? preview.auto_price && (!preview.same_type || preview.can_set_rate)
+                : rateMode === "custom") && (
+                <div role="radiogroup" aria-label={t("Rate")} className="flex basis-full flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      ["destination", t("New room's rate")],
+                      ["source", t("Keep current price")],
+                      ...(canSetRate ? [["custom", t("Enter a rate")] as const] : []),
+                    ] as const
+                  ).map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      role="radio"
+                      aria-checked={rateMode === k}
+                      onClick={() => setRateMode(k)}
+                      className={cn(
+                        "rounded-md border px-2.5 py-1 text-xs font-medium",
+                        rateMode === k ? "border-brand-600 bg-brand-50 text-brand-700" : "border-zinc-200 bg-white text-zinc-600",
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                  {rateMode === "custom" && (
+                    <input
+                      type="number"
+                      min={1}
+                      inputMode="decimal"
+                      value={agreedRate}
+                      onChange={(e) => setAgreedRate(e.target.value)}
+                      placeholder={t("Rate per night")}
+                      aria-label={t("Rate per night")}
+                      className="w-32 rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs"
+                    />
+                  )}
+                </div>
               )}
               {preview?.in_house && (
                 <span className="basis-full text-xs text-zinc-500">
@@ -305,7 +376,7 @@ export default function RoomChangeDialog(props: {
             </Button>
           </div>
           {error && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{translate(error)}</div>
           )}
         </footer>
       </div>

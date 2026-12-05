@@ -22,10 +22,14 @@ import frappe
 DEFAULT_VAT = Decimal("15")
 
 DEFAULT_CURRENCY = "SAR"
+# foreign money guests bring most; Settings, Finance, Exchange rates can change it
+FX_CURRENCIES = ["USD", "EUR", "GBP", "AED", "INR", "PKR", "EGP"]
 DEFAULT_TIMEZONE = "Asia/Riyadh"
 # charged per night on the room rate; the rate is set per property
 ROOM_LEVY_LABEL = "Municipality fee"
 DEFAULT_NATIONALITY = "Saudi"
+# a passport or ID card MRZ names the country by this code
+HOME_COUNTRY_ISO3 = "SAU"
 # named in the guest privacy notice (PDPL; hotels register guests in Shomoos)
 PRIVACY_AUTHORITY = "the Saudi Data & AI Authority (SDAIA)"
 GUEST_REPORT = "guest registration with the Shomoos security system"
@@ -36,6 +40,8 @@ MINOR_IDS = "all"
 ID_TYPES = ["National ID", "Iqama", "Passport", "GCC ID", "Other"]
 # mada is a card scheme - it books as Card so the till still balances
 PAYMENT_MODES = ["Cash", "Card", "Bank Transfer"]
+# notes and coins the till counts at close, largest first
+CASH_DENOMINATIONS = (500, 200, 100, 50, 10, 5, 2, 1, 0.5, 0.25)
 
 
 def calculate_room_tax(property, room_type_doc, nightly_rate) -> Decimal:
@@ -99,6 +105,11 @@ def on_invoice_cancelled(folio_name: str, invoice_number: str, reason: str):
 def on_pos_bill_paid(order_name: str, tax_rate: float):
 	from kamra import zatca
 	return zatca.issue_for_pos_order(order_name, tax_rate)
+
+
+def on_pos_refund(refund_name: str):
+	from kamra import zatca
+	return zatca.credit_note_for_pos_refund(refund_name)
 
 
 def invoice_print_block(source_doctype: str, source_name: str,
