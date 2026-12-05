@@ -420,8 +420,12 @@ class Reservation(Document):
 		self.nights = date_diff(self.check_out_date, self.check_in_date)
 		self.validate_minimum_nights()
 		self.validate_status_transition()
-		self.validate_guest_scope()
+		# the blacklist first: a number typed at the desk that belongs to a
+		# blacklisted guest of another hotel gets the blacklist's own refusal
+		# (who and why hidden, a Hotel Admin can override), as changing a
+		# booking's guest does - not the guest-scope refusal. Both only refuse.
 		self.validate_blacklist()
+		self.validate_guest_scope()
 		self.validate_occupancy()
 		self.validate_room_belongs_to_type()
 		self.validate_no_overlap()
