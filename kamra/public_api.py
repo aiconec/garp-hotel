@@ -1577,9 +1577,6 @@ def book(property: str, room_type: str = "", check_in_date: str = "",
 	                              "blacklisted": 1}):
 		frappe.throw(PUBLIC_REFUSAL)
 	voucher_code = (voucher_code or "").strip()
-	if voucher_code:
-		# one answer for every reason a code can't be used (_public_voucher)
-		_public_voucher(property, voucher_code, date_diff(check_out_date, check_in_date))
 	if isinstance(addons, str):
 		addons = frappe.parse_json(addons)
 	public_ids = set(frappe.get_all(
@@ -1659,6 +1656,11 @@ def book(property: str, room_type: str = "", check_in_date: str = "",
 			guest_name, phone, parsed_rooms, room_type)
 		if replay:
 			return replay
+	if voucher_code:
+		# one answer for every reason a code can't be used (_public_voucher).
+		# After the replay: a retry of a booking that used up a single-use
+		# code gets that booking back, not a refusal
+		_public_voucher(property, voucher_code, date_diff(check_out_date, check_in_date))
 	# a retry is answered above from the booking it made, so only new
 	# bookings count against what one address, contact and property may hold
 	_assert_booking_quota(property, phone, email, check_in_date, check_out_date,
