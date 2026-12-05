@@ -14,6 +14,7 @@ runs in `.github/workflows/ci.yml` on every push to main.
 from __future__ import annotations
 
 import ast
+import os
 import re
 import sys
 from pathlib import Path
@@ -67,15 +68,18 @@ def check_hooks() -> None:
 		fail("hooks.app_name is not kamra")
 	if ns.get("required_apps") != ["payments"]:
 		fail(f"required_apps expected ['payments'], got {ns.get('required_apps')}")
+	# BizConnect.id Hotel launches the SPA at /hotel; /kamra stays routed so
+	# old links and bookmarks keep working
 	screen = ns.get("add_to_apps_screen") or []
-	if not screen or screen[0].get("route") != "/kamra":
-		fail("add_to_apps_screen missing /kamra route")
+	if not screen or screen[0].get("route") != "/hotel":
+		fail("add_to_apps_screen missing /hotel route")
 	rules = str(ns.get("website_route_rules"))
-	if "/kamra/<path:app_path>" not in rules:
-		fail("/kamra SPA route rule missing")
-	if ns.get("app_license") != "agpl-3.0":
-		fail("app_license is not agpl-3.0")
-	ok("hooks.py: payments, /kamra launcher, SPA route, AGPL")
+	for rule in ("/hotel/<path:app_path>", "/kamra/<path:app_path>"):
+		if rule not in rules:
+			fail(f"{rule} SPA route rule missing")
+	if ns.get("app_license") != "apache-2.0":
+		fail("app_license is not apache-2.0")
+	ok("hooks.py: payments, /hotel launcher, SPA routes, Apache-2.0")
 
 
 def check_shipped_spa() -> None:
@@ -117,6 +121,21 @@ def check_semgrep_same_line() -> None:
 	ok("every frappe.set_user / db.commit has same-line nosemgrep")
 
 
+def check_no_symlinks() -> None:
+	"""The FC audit fails the whole app on any symlink ("causes build
+	errors"). Editor and agent config folders have tripped it before."""
+	found: list[str] = []
+	for dirpath, dirnames, filenames in os.walk(ROOT):
+		dirnames[:] = [d for d in dirnames if d not in (".git", "node_modules")]
+		for name in dirnames + filenames:
+			p = Path(dirpath) / name
+			if p.is_symlink():
+				found.append(str(p.relative_to(ROOT)))
+	if found:
+		fail("symlinks in the app (Frappe Cloud audit rejects them):\n  " + "\n  ".join(found))
+	ok("no symlinks in the app")
+
+
 def check_listing_copy() -> None:
 	md = (ROOT / "docs" / "marketplace-listing.md").read_text()
 	# The paste-ready long description lives in a markdown fence.
@@ -136,10 +155,11 @@ def main() -> int:
 	check_shipped_spa()
 	check_license_and_package()
 	check_semgrep_same_line()
+	check_no_symlinks()
 	check_listing_copy()
 	print("\nMARKETPLACE-INSTALL CHECKS PASSED")
 	print("Full bench path: GitHub Actions → Backend eval harness")
-	print("  bench get-app payments && bench get-app kamra && install-app")
+	print("  bench get-app payments --branch version-16 && bench get-app kamra && install-app")
 	return 0
 
 

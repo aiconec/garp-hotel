@@ -10,7 +10,7 @@ speaks a gateway's API itself.
 import frappe
 from frappe.utils import nowdate
 
-from kamra.authz import require_roles
+from kamra.authz import require_perm
 
 
 def _settings(property: str):
@@ -42,7 +42,7 @@ def create_payment_link(folio_name: str, amount: float | None = None,
 	settings = _settings(folio.property)
 	guest = frappe.get_doc("Guest", folio.guest)
 	currency = frappe.get_cached_value("Property", folio.property,
-	                                   "currency") or "INR"
+	                                   "currency") or loc.default_currency(pack)
 
 	if settings.test_mode:
 		# local demo: fake link, settle via the webhook simulator
@@ -122,6 +122,10 @@ def handle_webhook(gateway: str, payload: bytes, headers: dict) -> dict:
 	paid = loc.parse_payment_webhook(gateway, payload, headers, _settings)
 	if not paid:
 		return {"ignored": True}
+	if paid["folio"].startswith("VB:"):
+		from kamra.banquet_ops import settle_term_link
+		posted = settle_term_link(paid["folio"], paid["link_id"], paid["amount"])
+		return {"ok": True, "function": paid["folio"][3:].partition(":")[0], "posted": posted}
 	posted = settle_payment_link(paid["folio"], paid["link_id"], paid["amount"])
 	return {"ok": True, "folio": paid["folio"], "posted": posted}
 
@@ -162,7 +166,7 @@ def midtrans_webhook():
 
 
 @frappe.whitelist()
-@require_roles("Hotel Admin", "Finance")
+@require_perm("Folio", "audit_voids")
 def gateway_info(property: str, gateway: str = "") -> dict:
 	"""What the Payments settings card shows beside the keys: where the
 	gateway reports payments, and where to open an account."""

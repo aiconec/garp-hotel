@@ -11,7 +11,6 @@ import { CashierAuthProvider } from "./lib/cashierAuth"
 import { ROUTER_BASENAME } from "./lib/routing"
 
 initTheme()
-initLang()
 
 // Favicons, base-aware (see index.html note).
 function setIcon(rel: string, href: string, type?: string) {
@@ -25,14 +24,37 @@ setIcon("icon", "kamra-mark.svg", "image/svg+xml")
 setIcon("icon", "favicon-32.png", "image/png")
 setIcon("apple-touch-icon", "apple-touch-180.png")
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <BrowserRouter basename={ROUTER_BASENAME}>
-      <AuthProvider>
-        <CashierAuthProvider>
-          <App />
-        </CashierAuthProvider>
-      </AuthProvider>
-    </BrowserRouter>
-  </StrictMode>,
-)
+// Offline (#228): the service worker keeps the app shell and built files
+// (kamra/www/kamra-sw.min.js, served at the site root so it may control
+// /hotel). Production only; the dev server has no /hotel. routing.ts has
+// already moved a legacy /kamra URL under /hotel by the time this runs.
+function registerServiceWorker() {
+  if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return
+  if (!/^\/hotel(\/|$)/.test(location.pathname)) return
+  navigator.serviceWorker.register("/kamra-sw.min.js", { scope: "/hotel" })
+    .then(() => navigator.serviceWorker.ready)
+    .then((reg) => {
+      const loaded = performance.getEntriesByType("resource").map((e) => e.name)
+      reg.active?.postMessage({ cache: loaded })
+    })
+    .catch(() => undefined) // offline support is a bonus, never a blocker
+}
+registerServiceWorker()
+
+function mount() {
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <BrowserRouter basename={ROUTER_BASENAME}>
+        <AuthProvider>
+          <CashierAuthProvider>
+            <App />
+          </CashierAuthProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </StrictMode>,
+  )
+}
+
+// Wait for the active locale chunk so the first paint is already
+// translated; English skips the network round-trip.
+void initLang().then(mount)

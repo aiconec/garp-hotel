@@ -23,13 +23,27 @@
   "sb_id",
   "id_type",
   "id_number",
+  "id_place_of_issue",
+  "id_issue_date",
+  "id_expiry_date",
   "column_break_b",
   "nationality",
   "address_line",
   "city",
   "guest_notes",
   "id_file",
-  "address_proof_file"
+  "address_proof_file",
+  "photo",
+  "sb_visa",
+  "visa_type",
+  "visa_number",
+  "column_break_visa",
+  "visa_expiry_date",
+  "visa_file",
+  "sb_marketing",
+  "marketing_consent",
+  "marketing_consent_date",
+  "marketing_consent_source"
  ],
  "fields": [
   {
@@ -95,6 +109,25 @@
    "permlevel": 1
   },
   {
+   "fieldname": "id_place_of_issue",
+   "fieldtype": "Data",
+   "label": "ID Place of Issue",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "id_issue_date",
+   "fieldtype": "Date",
+   "label": "ID Date of Issue",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "id_expiry_date",
+   "fieldtype": "Date",
+   "label": "ID Date of Expiry",
+   "description": "Shown as a warning at check-in when passed; it never blocks an arrival.",
+   "permlevel": 1
+  },
+  {
    "fieldname": "column_break_b",
    "fieldtype": "Column Break",
    "label": "Column Break B"
@@ -146,6 +179,48 @@
    "description": "Private photo/scan of the address proof. Deleted at checkout under Verify & Discard retention."
   },
   {
+   "fieldname": "photo",
+   "fieldtype": "Attach Image",
+   "label": "Photo",
+   "description": "Optional. Taken at the desk with the guest's consent, or uploaded. Stored privately."
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "sb_visa",
+   "fieldtype": "Section Break",
+   "label": "Visa (foreign guests)"
+  },
+  {
+   "description": "For a guest who is not a national of the property's country: one of the visa types the country pack accepts (India: Visa, e-Visa, OCI Card).",
+   "fieldname": "visa_type",
+   "fieldtype": "Data",
+   "label": "Visa Type",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "visa_number",
+   "fieldtype": "Data",
+   "label": "Visa Number",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "column_break_visa",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "visa_expiry_date",
+   "fieldtype": "Date",
+   "label": "Visa Valid Until",
+   "permlevel": 1
+  },
+  {
+   "description": "Private photo of the visa page or entry document.",
+   "fieldname": "visa_file",
+   "fieldtype": "Attach",
+   "label": "Visa Document",
+   "permlevel": 1
+  },
+  {
    "fieldname": "guest_category",
    "fieldtype": "Select",
    "label": "Guest Category",
@@ -164,12 +239,38 @@
    "fieldtype": "Select",
    "label": "Gender",
    "options": "\nMale\nFemale\nOther\nPrefer not to say"
+  },
+  {
+   "fieldname": "sb_marketing",
+   "fieldtype": "Section Break",
+   "label": "Marketing consent"
+  },
+  {
+   "default": "0",
+   "description": "Promotional WhatsApp messages go only to guests who opted in. Changed through the guest profile, the booking page or a STOP / START reply; every change is logged.",
+   "fieldname": "marketing_consent",
+   "fieldtype": "Check",
+   "label": "Marketing consent",
+   "read_only": 1
+  },
+  {
+   "fieldname": "marketing_consent_date",
+   "fieldtype": "Datetime",
+   "label": "Consent changed on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "marketing_consent_source",
+   "fieldtype": "Select",
+   "label": "Consent source",
+   "options": "\nBooking Page\nDesk\nWhatsApp Keyword",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-16 16:26:57.000000",
+ "modified": "2026-11-27 08:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Guest",
@@ -186,7 +287,10 @@
    "report": 1,
    "role": "System Manager",
    "share": 1,
-   "write": 1
+   "write": 1,
+   "configure": 1,
+   "handle_guests": 1,
+   "verify_id": 1
   },
   {
    "create": 1,
@@ -197,7 +301,10 @@
    "report": 1,
    "role": "Hotel Admin",
    "share": 1,
-   "write": 1
+   "write": 1,
+   "configure": 1,
+   "handle_guests": 1,
+   "verify_id": 1
   },
   {
    "create": 1,
@@ -206,7 +313,9 @@
    "read": 1,
    "report": 1,
    "role": "Front Desk",
-   "write": 1
+   "write": 1,
+   "handle_guests": 1,
+   "verify_id": 1
   },
   {
    "email": 1,
@@ -222,7 +331,14 @@
    "read": 1,
    "report": 1,
    "role": "Hotel Agent",
-   "write": 1
+   "write": 1,
+   "handle_guests": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "role": "Night Auditor"
   },
   {
    "permlevel": 1,
@@ -255,5 +371,6 @@
  "sort_order": "DESC",
  "states": [],
  "title_field": "full_name",
- "track_changes": 1
+ "track_changes": 1,
+ "image_field": "photo"
 }

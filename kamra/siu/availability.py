@@ -63,6 +63,9 @@ def availability(
 
 	# Competition state per night per group (ADR-004).
 	group_state = _competition_state(units, bookings, nights)
+	# Villa <-> room lockout per night, whether or not the units share a
+	# competition group (the same rule validate_villa_lockout enforces).
+	villa_lock = _villa_lockout_state(bookings, nights)
 
 	out = []
 	for unit in units:
@@ -74,6 +77,7 @@ def availability(
 			blocks=blocks,
 			group_state=group_state,
 			include_reasons=include_reasons,
+			villa_lock=villa_lock,
 		)
 		out.append(row)
 	return out
@@ -131,6 +135,120 @@ def capacity_by_night(
 		sum(1 for r in rows if r["sellable_per_night"][i])
 		for i in range(nights)
 	]
+
+
+def unsold_by_night(
+	property: str,
+	room_type: str,
+	nights: list,
+	for_group: str | None = None,
+	allowance: bool = True,
+) -> list[int] | None:
+	"""How many more stays of the type could be saved on each night: rooms in
+	service plus the overbooking allowance, less every live stay of the type -
+	with a room number or without - and the rooms group blocks hold. It is the
+	count Reservation.validate_type_capacity holds a new stay to. Pass
+	allowance=False for the rooms alone. None when the type has no rooms to
+	count."""
+	from kamra.group_blocks import block_hold_by_night
+	from kamra.kamra.doctype.reservation.reservation import (
+		countable_rooms,
+		overbooking_allowance,
+		rooms_out_of_sale,
+	)
+
+	total = countable_rooms(property, room_type)
+	if not total:
+		return None
+	nights = [str(getdate(n)) for n in nights]
+	pct = overbooking_allowance(property, room_type) if allowance else 0
+	out = rooms_out_of_sale(room_type, nights)
+	held = block_hold_by_night(property, room_type, nights, for_group=for_group)
+	stays = frappe.get_all(
+		"Reservation",
+		filters={
+			"room_type": room_type,
+			"status": ("in", list(LIVE_STATUSES)),
+			"check_in_date": ("<=", nights[-1]),
+			# >= so a day-use stay on the first night is read too
+			"check_out_date": (">=", nights[0]),
+		},
+		fields=["check_in_date", "check_out_date"],
+	)
+	return [
+		max(0, int((total - out[night]) * (1 + pct / 100))
+		    - held.get(night, 0)
+		    - sum(1 for stay in stays if _covers(stay, night)))
+		for night in nights
+	]
+
+
+def cap_to_unsold(
+	property: str,
+	room_type: str,
+	check_in_date: str,
+	check_out_date: str,
+	free: int,
+	for_group: str | None = None,
+) -> int:
+	"""``free`` physical rooms, never more than the type has left to sell on its
+	busiest night. A stay with no room number leaves every physical room free
+	but is sold all the same."""
+	left = unsold_by_night(
+		property, room_type, _nights(check_in_date, check_out_date), for_group
+	)
+	return free if left is None else min(free, *left)
+
+
+def free_to_sell(
+	property: str,
+	room_type: str,
+	check_in_date: str,
+	check_out_date: str,
+	for_group: str | None = None,
+	ready_now: int = 0,
+) -> int:
+	"""How many stays of the type can still be sold for these dates: its free
+	rooms, never more than it has left to sell. A whole-villa type with no
+	rooms of its own is one thing to sell - the property - unless one of the
+	member rooms is booked. Pass ready_now=1 for a guest taking the room now."""
+	from kamra.api import available_rooms
+	from kamra.kamra.doctype.reservation.reservation import (
+		uses_member_rooms,
+		villa_lockout_conflict,
+	)
+
+	if not uses_member_rooms(property, room_type):
+		free = len(available_rooms(property, room_type, check_in_date,
+		                           check_out_date, group_booking=for_group,
+		                           ready_now=ready_now))
+	elif villa_lockout_conflict(property, room_type, check_in_date, check_out_date):
+		return 0
+	else:
+		free = 1
+	return cap_to_unsold(property, room_type, check_in_date, check_out_date, free,
+	                     for_group)
+
+
+def can_save_without_room(
+	property: str,
+	room_type: str,
+	check_in_date: str,
+	check_out_date: str,
+) -> bool:
+	"""True when saving a stay with no room number would be accepted: the type
+	has something left to sell on every night, overbooking allowance included,
+	and the villa <-> room lockout does not apply."""
+	from kamra.kamra.doctype.reservation.reservation import villa_lockout_conflict
+
+	left = unsold_by_night(
+		property, room_type, _nights(check_in_date, check_out_date)
+	)
+	if not left or not min(left):
+		return False
+	return not villa_lockout_conflict(
+		property, room_type, check_in_date, check_out_date
+	)
 
 
 def available_rooms_via_siu(
@@ -334,8 +452,14 @@ def _competition_state(
 		filters={"parent": ("in", list(siu_names))} if siu_names else {"parent": ""},
 		fields=["parent", "room"],
 	)
-	for link in room_links:
-		if link.room:
+	# A room can be listed by more than one unit: its own individual unit, a composite and a whole_property
+	# unit that uses it. A stay that only names its room belongs to the individual unit first, then to a
+	# composite; a whole_property unit that merely contains the room comes last. Without this order the
+	# answer depended on which link the database happened to return last.
+	kind_of = {u["name"]: u["unit_kind"] for lst in units_by_group.values() for u in lst}
+	rank = {"individual": 0, "composite": 1}
+	for link in sorted(room_links, key=lambda x: rank.get(kind_of.get(x.parent), 2)):
+		if link.room and link.room not in room_to_siu:
 			room_to_siu[link.room] = link.parent
 
 	for b in bookings:
@@ -384,6 +508,20 @@ def _competition_state(
 	return state
 
 
+def _villa_lockout_state(bookings: list[dict], nights: list[str]) -> dict:
+	"""night -> {"villa": reservation or None, "rooms": reservation or None}:
+	the live whole-villa / member-room booking covering that night. Uses
+	is_entire_place, the test the write-time villa lockout uses."""
+	from kamra.kamra.doctype.reservation.reservation import is_entire_place
+	state = {n: {"villa": None, "rooms": None} for n in nights}
+	for b in bookings:
+		side = "villa" if is_entire_place(b.get("room_type")) else "rooms"
+		for n in nights:
+			if state[n][side] is None and _covers(b, n):
+				state[n][side] = b["name"]
+	return state
+
+
 def _unit_availability(
 	unit: dict,
 	nights: list[str],
@@ -393,10 +531,15 @@ def _unit_availability(
 	blocks: dict,
 	group_state: dict,
 	include_reasons: bool,
+	villa_lock: dict | None = None,
 ) -> dict:
+	from kamra.kamra.doctype.reservation.reservation import is_entire_place
 	sellable_per_night = []
 	blocked: list[dict] = []
 	rooms = unit.get("rooms") or []
+	# a whole-villa unit is locked out by a booked member room, and the
+	# other way round
+	lock_side = "rooms" if is_entire_place(unit.get("room_type")) else "villa"
 
 	for night in nights:
 		reasons = []
@@ -468,6 +611,13 @@ def _unit_availability(
 							"reference": unit["competition_group"],
 						}
 					)
+
+		lock = (villa_lock or {}).get(night, {}).get(lock_side)
+		if lock:
+			free = 0
+			reasons.append(
+				{"date": night, "reason": "villa_lockout", "reference": lock}
+			)
 
 		sellable_per_night.append(free)
 		if include_reasons:

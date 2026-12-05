@@ -98,9 +98,10 @@ def check_endpoint(provider: str, url: str) -> str:
 
 
 class Reply:
-	def __init__(self, status: int, content: bytes):
+	def __init__(self, status: int, content: bytes, headers: dict | None = None):
 		self.status_code = status
 		self.content = content or b""
+		self.headers = headers or {}
 
 	@property
 	def ok(self) -> bool:
@@ -120,7 +121,8 @@ def request(provider: str, method: str, url: str, *, params: dict | None = None,
             timeout: int = 20) -> Reply:
 	"""One HTTPS request to a provider's API, on the address its host
 	resolved to when checked. Raises ChannelHTTPError when the endpoint is
-	refused or the server can't be reached; any HTTP status is a Reply."""
+	refused or the server can't be reached; any HTTP status is a Reply
+	(status, body and headers)."""
 	parsed = _url_form(url)
 	host = parsed.hostname
 	_assert_provider_host(provider, host)
@@ -151,7 +153,7 @@ def request(provider: str, method: str, url: str, *, params: dict | None = None,
 	try:
 		r = pool.urlopen(method, path, body=body, headers=send,
 		                 redirect=False, assert_same_host=False)
-		return Reply(r.status, r.data)
+		return Reply(r.status, r.data, dict(r.headers or {}))
 	except urllib3.exceptions.SSLError:
 		raise ChannelHTTPError(_("{0}'s TLS certificate was not accepted.").format(host))
 	except Exception:

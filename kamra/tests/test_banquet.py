@@ -5,11 +5,14 @@ tests for this module alone - one behaviour per test, named for the rule
 it defends, so a failure says what broke rather than that something did.
 """
 
+from unittest.mock import patch
+
 import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, nowdate
 
 from kamra import banquet as bq
+from kamra import inventory
 from kamra.tests.fixtures import PROPERTY, build, enquiry
 
 
@@ -329,6 +332,203 @@ class TestKitchen(BanquetTestCase):
 			bq.kitchen_indent(fn)
 
 
+
+class TestIssuingTheIndent(BanquetTestCase):
+	"""200 guests of the veg starter need 40 kg of onion."""
+
+	def setUp(self):
+		super().setUp()
+		# issuing commits for itself; keep this class's rows rollable
+		commits = patch.object(frappe.local.db, "commit")
+		commits.start()
+		self.addCleanup(commits.stop)
+		self.store = self.new_store()
+		self.fn = enquiry(self.f)
+		bq.update_function(self.fn, {"pax_guaranteed": 200})
+		bq.add_menu(self.fn, self.f["menu"])
+		bq.compose_menu(self.fn, self.f["menu"],
+		                [{"course": "Starters", "dish": self.f["veg"]}])
+		bq.set_status(self.fn, "Confirmed")
+
+	def new_store(self) -> str:
+		return frappe.get_doc({
+			"doctype": "POS Outlet", "property": PROPERTY,
+			"outlet_name": f"Issue Store {frappe.generate_hash(length=6)}",
+			"outlet_type": "Restaurant", "gst_rate": 5,
+		}).insert(ignore_permissions=True).name
+
+	def taken(self) -> list:
+		"""(outlet, quantity) of every movement this function made, in order."""
+		return [(m.outlet, m.qty_change) for m in frappe.get_all(
+			"Ingredient Ledger Entry", filters={"reference_name": self.fn},
+			fields=["outlet", "qty_change"], order_by="creation asc")]
+
+	def onion(self) -> tuple:
+		row = next(r for r in bq.kitchen_indent(self.fn)["ingredients"]
+		           if r["ingredient"] == self.f["onion"])
+		return row["required"], row["issued"], row["to_issue"]
+
+	def test_issuing_the_indent_takes_the_stock_off_the_shelf(self):
+		inventory.receive_stock(PROPERTY, self.store,
+		                        [{"ingredient": self.f["onion"], "qty": 50}])
+
+		out = bq.issue_indent(self.fn, self.store)
+
+		self.assertEqual(out["issued"], 1)
+		moves = frappe.get_all(
+			"Ingredient Ledger Entry",
+			filters={"outlet": self.store, "reference_name": self.fn},
+			fields=["reason", "qty_change", "balance_after", "reference_doctype"])
+		self.assertEqual(
+			[(m.reason, m.qty_change, m.balance_after, m.reference_doctype) for m in moves],
+			[("Consumed", -40, 10, "Venue Booking")])
+
+	def test_a_second_issue_takes_nothing(self):
+		bq.issue_indent(self.fn, self.store)
+
+		again = bq.issue_indent(self.fn, self.store)
+
+		self.assertEqual(again["issued"], 0)
+		self.assertEqual(self.taken(), [(self.store, -40)])
+
+	def test_what_one_outlet_issued_is_not_taken_again_from_another(self):
+		bq.issue_indent(self.fn, self.store)
+
+		bq.issue_indent(self.fn, self.new_store())
+
+		self.assertEqual(self.taken(), [(self.store, -40)])
+
+	def test_a_bigger_headcount_takes_only_the_difference(self):
+		bq.issue_indent(self.fn, self.store)
+		bq.update_function(self.fn, {"pax_guaranteed": 250})
+		self.assertEqual(self.onion(), (50, 40, 10))
+
+		bq.issue_indent(self.fn, self.store)
+
+		self.assertEqual(self.taken(), [(self.store, -40), (self.store, -10)])
+
+	def test_a_smaller_headcount_puts_nothing_back(self):
+		bq.issue_indent(self.fn, self.store)
+		bq.update_function(self.fn, {"pax_guaranteed": 150})
+		self.assertEqual(self.onion(), (30, 40, 0))
+
+		out = bq.issue_indent(self.fn, self.store)
+
+		self.assertEqual(out["issued"], 0)
+		self.assertEqual(self.taken(), [(self.store, -40)])
+
+	def test_nothing_is_short_once_it_has_been_issued(self):
+		bq.issue_indent(self.fn, self.store)
+
+		ind = bq.kitchen_indent(self.fn)
+
+		self.assertEqual(
+			([r["short_by"] for r in ind["ingredients"]], ind["shortfall_lines"]),
+			([0], 0))
+
+	def test_rows_named_by_the_caller_are_issued_as_given_and_counted(self):
+		bq.issue_indent(self.fn, self.store,
+		                rows=[{"ingredient": self.f["onion"], "qty": 15}])
+		self.assertEqual(self.onion(), (40, 15, 25))
+
+		bq.issue_indent(self.fn, self.store)
+
+		self.assertEqual(self.taken(), [(self.store, -15), (self.store, -25)])
+
+	def test_stock_rows_are_taken_in_the_kitchens_lock_order(self):
+		# a KOT locks its ingredients sorted by name; an issue that took them
+		# in another order could deadlock against it
+		both = sorted([self.f["onion"], self.f["chicken"]])
+
+		with patch.object(inventory, "_apply_move", return_value=0) as move:
+			bq.issue_indent(self.fn, self.store, rows=[
+				{"ingredient": name, "qty": 1} for name in reversed(both)])
+
+		self.assertEqual([c.args[2] for c in move.call_args_list], both)
+
+	def test_an_issue_that_lands_while_this_one_waits_is_counted(self):
+		# a second connection can't see this test's rows, so the overlap is
+		# played in order: the other issue runs right after this one takes the
+		# lock - where it would land if it committed while this one waited
+		real_lock = bq._lock_function
+		state = {"done": False}
+
+		def other_issue_lands_first(name):
+			real_lock(name)
+			if not state["done"]:
+				state["done"] = True
+				bq.issue_indent(self.fn, self.store)
+
+		with patch.object(bq, "_lock_function", other_issue_lands_first):
+			out = bq.issue_indent(self.fn, self.store)
+
+		self.assertEqual(out["issued"], 0)
+		self.assertEqual(self.taken(), [(self.store, -40)])
+
+	def test_an_outlet_at_another_property_is_refused(self):
+		other = frappe.get_doc({
+			"doctype": "Property",
+			"property_name": "TEST Other Issue Hotel " + frappe.generate_hash(length=6),
+		}).insert(ignore_permissions=True).name
+		foreign = frappe.get_doc({
+			"doctype": "POS Outlet", "property": other,
+			"outlet_name": f"Foreign Store {frappe.generate_hash(length=6)}",
+			"outlet_type": "Restaurant", "gst_rate": 5,
+		}).insert(ignore_permissions=True).name
+
+		with self.assertRaises(frappe.ValidationError) as caught:
+			bq.issue_indent(self.fn, foreign)
+
+		self.assertIn("That outlet is not at this property.", str(caught.exception))
+		self.assertEqual(self.taken(), [])
+
+	def shelf(self, outlet: str) -> tuple:
+		"""(onion on hand, onion short, short lines) as the sheet would ask."""
+		# frappe.call, as the browser's request does: arguments by name
+		ind = frappe.call("kamra.banquet.kitchen_indent",
+		                  function=self.fn, outlet=outlet)
+		row = next(r for r in ind["ingredients"]
+		           if r["ingredient"] == self.f["onion"])
+		return row["on_hand"], row["short_by"], ind["shortfall_lines"]
+
+	def test_on_hand_and_short_are_the_chosen_outlets(self):
+		empty = self.new_store()
+		inventory.receive_stock(PROPERTY, self.store,
+		                        [{"ingredient": self.f["onion"], "qty": 100}])
+
+		self.assertEqual(self.shelf(self.store), (100, 0, 0))
+		self.assertEqual(self.shelf(empty), (0, 40, 1))
+
+	def test_without_an_outlet_every_shelf_is_counted(self):
+		for store in (self.store, self.new_store()):
+			inventory.receive_stock(PROPERTY, store,
+			                        [{"ingredient": self.f["onion"], "qty": 7}])
+		everywhere = sum(frappe.get_all(
+			"Ingredient Stock", filters={"ingredient": self.f["onion"]},
+			pluck="qty_on_hand"))
+
+		row = next(r for r in bq.kitchen_indent(self.fn)["ingredients"]
+		           if r["ingredient"] == self.f["onion"])
+
+		self.assertEqual(row["on_hand"], round(everywhere, 3))
+
+	def test_the_indent_refuses_another_propertys_outlet(self):
+		other = frappe.get_doc({
+			"doctype": "Property",
+			"property_name": "TEST Other Shelf Hotel " + frappe.generate_hash(length=6),
+		}).insert(ignore_permissions=True).name
+		foreign = frappe.get_doc({
+			"doctype": "POS Outlet", "property": other,
+			"outlet_name": f"Foreign Shelf {frappe.generate_hash(length=6)}",
+			"outlet_type": "Restaurant", "gst_rate": 5,
+		}).insert(ignore_permissions=True).name
+
+		with self.assertRaises(frappe.ValidationError) as caught:
+			self.shelf(foreign)
+
+		self.assertIn("That outlet is not at this property.", str(caught.exception))
+
+
 # ══ the night, and the money ═════════════════════════════════════════════
 
 class TestTheNight(BanquetTestCase):
@@ -613,6 +813,141 @@ class TestBanquetOps(BanquetTestCase):
 		# once the guest answers, the alert clears
 		ops.record_guest_response(fn, "Changes Requested", channel="Email")
 		self.assertIsNone(ops.quote_no_response_alert(self.sheet(fn)))
+
+
+	# ── Phase 1 leftovers, Phase 2 and 3 (#67) ──────────────────────────
+
+	def test_the_quote_email_carries_its_pdf(self):
+		from unittest.mock import patch
+
+		from kamra import banquet_ops as ops
+
+		fn = self._quoted()
+		with patch("frappe.utils.pdf.get_pdf", return_value=b"%PDF-1.4"), \
+				patch("frappe.sendmail") as mail:
+			ops.send_quotation(fn, channels=["email"])
+		att = mail.call_args.kwargs["attachments"]
+		self.assertTrue(att[0]["fname"].endswith(".pdf"))
+		self.assertEqual(att[0]["fcontent"], b"%PDF-1.4")
+
+	def test_food_tasting_emails_the_guest_and_alerts_the_chef(self):
+		from unittest.mock import patch
+
+		from kamra import banquet_ops as ops
+
+		fn = self._quoted()
+		bq.update_function(fn, {"sales_owner": "Administrator"})
+		when = f"{add_days(nowdate(), 5)} 15:00:00"
+		with patch("frappe.sendmail") as mail, \
+				patch("kamra.banquet_ops._staff_alert") as alert:
+			out = ops.schedule_tasting(fn, when, pax=6, chef="Administrator")
+		self.assertEqual(out["tasting_status"], "Scheduled")
+		self.assertTrue(out["emailed"])
+		kw = mail.call_args.kwargs
+		self.assertEqual(kw["recipients"], ["guest@example.com"])
+		self.assertEqual(kw["attachments"][0]["fname"], "tasting.ics")
+		self.assertIn(b"BEGIN:VEVENT", kw["attachments"][0]["fcontent"])
+		self.assertIn("Administrator", alert.call_args.args[1])  # chef + sales
+		doc = self.sheet(fn)
+		self.assertEqual((doc.tasting_pax, bool(doc.tasting_invited_on)), (6, True))
+		with patch("kamra.banquet_ops._staff_alert"):
+			ops.record_tasting(fn, "Done", notes="Less spice")
+		self.assertEqual(self.sheet(fn).tasting_notes, "Less spice")
+
+	def test_balance_due_sends_the_guest_a_reminder_with_the_pay_link(self):
+		from unittest.mock import patch
+
+		from kamra import banquet_ops as ops
+
+		fn = self._quoted()
+		bq.set_payment_terms(fn, [{"milestone": "Advance", "percent": 50,
+		                           "due_date": nowdate()}])
+		doc = self.sheet(fn)
+		doc.status = "Tentative"
+		doc.save(ignore_permissions=True)
+
+		def link(doc, row):
+			row.payment_link_url = "https://pay.example/abc"
+			return {"url": row.payment_link_url}
+		with patch("kamra.banquet_ops.create_term_link", side_effect=link), \
+				patch("frappe.sendmail") as mail:
+			sent = ops.remind_guest_balance(self.sheet(fn))
+			self.assertEqual(len(sent), 1)
+			self.assertIn("https://pay.example/abc", mail.call_args.kwargs["message"])
+			# once every three days, not every night
+			self.assertEqual(ops.remind_guest_balance(self.sheet(fn)), [])
+
+	def test_a_paid_link_records_the_receipt_against_its_milestone(self):
+		from kamra import banquet_ops as ops
+
+		fn = self._quoted()
+		bq.set_payment_terms(fn, [{"milestone": "Advance", "amount": 5000,
+		                           "due_date": nowdate()}])
+		term = self.sheet(fn).payment_terms[0].name
+		ref = f"VB:{fn}:{term}"
+		self.assertTrue(ops.settle_term_link(ref, "plink_UT1", 5000))
+		self.assertFalse(ops.settle_term_link(ref, "plink_UT1", 5000))  # retried webhook
+		doc = self.sheet(fn)
+		self.assertEqual(float(doc.advance_received), 5000)
+		self.assertEqual(doc.payment_terms[0].status, "Received")
+
+	def test_confirm_adds_engineering_and_hr_checklists(self):
+		fn = self._quoted()
+		bq.set_status(fn, "Confirmed")
+		depts = set(frappe.get_all("Banquet Function Task",
+		                           filters={"venue_booking": fn}, pluck="department"))
+		self.assertLessEqual({"Engineering", "HR"}, depts)
+
+	def test_confirm_applies_the_property_deposit_rules(self):
+		from kamra.tests.test_billing_approvals_split import set_setting
+
+		set_setting(self.f["property"], "banquet_refundable_deposit", 10000)
+		try:
+			fn = self._quoted()
+			self.assertFalse(self.sheet(fn).payment_terms)
+			out = bq.set_status(fn, "Confirmed")
+			self.assertTrue(out["confirm_fanout"]["deposit_rules"]["terms"])
+			doc = self.sheet(fn)
+			self.assertGreater(len(doc.payment_terms), 0)
+			self.assertEqual(float(doc.refundable_deposit), 10000)
+		finally:
+			set_setting(self.f["property"], "banquet_refundable_deposit", 0)
+
+	def test_equipment_is_never_double_booked(self):
+		from kamra import banquet_ops as ops
+		from kamra.tests.fixtures import next_day_offset
+
+		frappe.db.set_value("Banquet Service Item", self.f["led"], "stock_qty", 1)
+		try:
+			day = next_day_offset()
+			one = enquiry(self.f, day_offset=day)
+			two = enquiry(self.f, day_offset=day, venue=self.f["small"],
+			              attendees=20)
+			for fn in (one, two):
+				bq.add_service(fn, self.f["led"], qty=1)
+			bq.set_status(one, "Confirmed")
+			with self.assertRaisesRegex(frappe.ValidationError, "Only 1"):
+				bq.set_status(two, "Confirmed")
+			cal = ops.equipment_calendar(self.f["property"],
+			                             start_date=self.sheet(one).event_date, days=1)
+			led = next(r for r in cal["items"] if r["item"] == self.f["led"])
+			cell = led["days"][0]
+			self.assertEqual((cell["confirmed"], cell["tentative"], cell["over"]),
+			                 (1, 0, False))  # two stayed an enquiry
+		finally:
+			frappe.db.set_value("Banquet Service Item", self.f["led"], "stock_qty", 0)
+
+	def test_the_pipeline_weighs_what_is_still_in_play(self):
+		fn = self._quoted()
+		value = float(self.sheet(fn).grand_total)
+		event = self.sheet(fn).event_date
+		data = bq.banquet_pipeline(self.f["property"], from_date=str(event), to_date=str(event))
+		enquiries = sum(float(r.grand_total or 0) for r in frappe.get_all(
+			"Venue Booking", filters={"property": self.f["property"], "event_date": event,
+			                          "status": "Enquiry"}, fields=["grand_total"]))
+		self.assertGreaterEqual(data["totals"]["weighted_value"], round(0.2 * value, 2) - 0.01)
+		self.assertLessEqual(data["totals"]["weighted_value"],
+		                     data["totals"]["confirmed_value"] + enquiries)
 
 
 # ══ the customer, and the books ══════════════════════════════════════════
@@ -996,6 +1331,16 @@ class TestDocumentCompliance(BanquetTestCase):
 		self.assertIn("computer-generated", h["footer"])
 		self.assertEqual(h["place_of_supply"], "Karnataka")
 		self.assertEqual(h["tax_id_label"], "GSTIN")
+
+	def test_the_hotels_own_footer_prints_under_the_statutory_one(self):
+		# a private limited company owes its CIN on every invoice, and a
+		# corporate payer wants the bank details to transfer to
+		note = "CIN: U55100TN2022PTC151477\nBank: HDFC · A/c 123 · IFSC HDFC0000001"
+		frappe.db.set_value("Property", PROPERTY, "invoice_footer", note)
+		self.addCleanup(frappe.db.set_value, "Property", PROPERTY, "invoice_footer", None)
+		h =bq.banquet_document(self._sold(), "invoice")["header"]
+		self.assertEqual(h["invoice_footer"], note)
+		self.assertIn("computer-generated", h["footer"])   # still there
 
 	def test_an_unsold_function_cannot_be_invoiced(self):
 		fn = enquiry(self.f)

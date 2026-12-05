@@ -11,6 +11,11 @@ export const BRAND_AGENT = "BizConnect.id Hotel Agent"
 // version's source. Like every GARP app, the UI never links the repo itself.
 export const LICENCES_URL = "https://bizconnect.id/docs/licences"
 
+// Upstream links its user guide (kamrapms.com/docs) from info tips, the POS
+// printing hint and the webhooks page. BizConnect.id has no hotel guide yet, so
+// those links are hidden; set the guide root here to show them again.
+export const GUIDE_URL: string | null = null
+
 export function rebrand(s: string): string {
   if (!s.includes("Kamra")) return s
   return s

@@ -23,15 +23,22 @@ import frappe
 
 DEFAULT_VAT = Decimal("5")
 
+INVOICE_TITLE = "Tax Invoice"  # the words the tax law requires on the bill
 DEFAULT_CURRENCY = "AED"
+# foreign money guests bring most; Settings, Finance, Exchange rates can change it
+FX_CURRENCIES = ["USD", "EUR", "GBP", "SAR", "INR", "PKR", "CNY", "RUB"]
 DEFAULT_TIMEZONE = "Asia/Dubai"
 # charged per night on the room rate; the rate is set per property
 ROOM_LEVY_LABEL = "Municipality fee"
 DEFAULT_NATIONALITY = "Emirati"
+# a passport or ID card MRZ names the country by this code
+HOME_COUNTRY_ISO3 = "ARE"
 # named in the guest privacy notice
 PRIVACY_AUTHORITY = "the UAE Data Office"
 ID_TYPES = ["Emirates ID", "Passport", "GCC ID", "Driving License", "Other"]
 PAYMENT_MODES = ["Cash", "Card", "Bank Transfer"]
+# notes and coins the till counts at close, largest first
+CASH_DENOMINATIONS = (1000, 500, 200, 100, 50, 20, 10, 5, 1, 0.5, 0.25)
 
 
 def calculate_room_tax(property, room_type_doc, nightly_rate) -> Decimal:

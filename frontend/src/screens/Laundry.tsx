@@ -10,7 +10,7 @@ import { Button } from "../components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { cn } from "../lib/utils"
 import { cur } from "../lib/money"
-import { useT } from "../lib/i18n"
+import { useT, t as translate, useUILanguage } from "../lib/i18n"
 import {
   ExpressToggle,
   inr,
@@ -24,10 +24,11 @@ import {
   type Room,
 } from "./laundry/shared"
 
+
 /** Desktop home for the full laundry module: the operational board (pickup →
  * collect → process → deliver + cancel), the price menu (rate card) and a
- * billing view. Reuses kamra.laundry.* — the same backend the /hk phone app
- * drives — so the two stay in lockstep. */
+ * billing view. Reuses kamra.laundry.* - the same backend the /hk phone app
+ * drives - so the two stay in lockstep. */
 
 const OPERATOR_ROLES = [
   "Housekeeping",
@@ -51,11 +52,12 @@ const inputCls =
 type Tab = "board" | "menu" | "billing"
 
 export default function Laundry() {
-  const { t } = useT()
-  const { roles } = useAuth()
+  const { t, tn } = useT()
+  const { allowed } = useAuth()
   const property = getCurrentProperty()
-  const canOperate = roles.some((r) => OPERATOR_ROLES.includes(r))
-  const canEditRates = roles.some((r) => RATE_EDIT_ROLES.includes(r))
+  const canOperate = allowed("Laundry Order", "handle_laundry", OPERATOR_ROLES)
+  const canEditRates = allowed("Laundry Order", "price_laundry", RATE_EDIT_ROLES)
+  const canDeleteRates = allowed("Laundry Order", "delete_rates", ["Finance", "Hotel Admin", "System Manager", "Administrator"])
 
   const { board, rates, error, busy, act, reload } = useLaundryBoard(property)
   const [rooms, setRooms] = useState<Room[]>([])
@@ -184,9 +186,16 @@ export default function Laundry() {
   const OrderCard = ({ o }: { o: LaundryOrder }) => (
     <li className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
       <div className="flex items-center gap-3">
-        <span className="text-2xl font-bold tabular-nums">{o.room_no}</span>
+        {/* house orders have no room: the label is the name, not the number */}
+        {o.order_type === "House" ? (
+          <Shirt className="size-7 shrink-0 text-indigo-500" aria-hidden />
+        ) : (
+          <span className="shrink-0 text-2xl font-bold tabular-nums">{o.room_no}</span>
+        )}
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">{o.guest_name || o.name}</p>
+          <p className="truncate font-medium" title={o.house_label || o.guest_name || o.name}>
+            {o.order_type === "House" ? o.house_label || t("House") : o.guest_name || o.name}
+          </p>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
             <Badge tone={STATUS_TONE[o.status] || "zinc"}>{t(o.status)}</Badge>
             {o.order_type === "House" && <Badge tone="indigo">{t("house")}</Badge>}
@@ -207,7 +216,7 @@ export default function Laundry() {
           </div>
         </div>
         {o.total > 0 && (
-          <span className="text-sm font-semibold tabular-nums">
+          <span className="shrink-0 self-start text-sm font-semibold tabular-nums">
             {cur()}{inr(o.total)}
           </span>
         )}
@@ -328,7 +337,7 @@ export default function Laundry() {
   }) => (
     <div className="flex min-w-0 flex-col gap-3">
       <p className="px-1 text-sm font-medium text-zinc-500">
-        {title} ({orders.length})
+        {translate(title)} ({orders.length})
       </p>
       <ul className="space-y-3">
         {orders.map((o) => (
@@ -336,7 +345,7 @@ export default function Laundry() {
         ))}
         {orders.length === 0 && (
           <li className="rounded-2xl border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-400">
-            {empty}
+            {translate(empty)}
           </li>
         )}
       </ul>
@@ -352,7 +361,7 @@ export default function Laundry() {
             {t("Laundry")}
           </h1>
           <p className="text-sm text-zinc-400">
-            {t("Guest laundry — pickup, processing, return and billing.")}
+            {t("Guest laundry - pickup, processing, return and billing.")}
           </p>
         </div>
         {tab === "board" && canOperate && (
@@ -391,7 +400,7 @@ export default function Laundry() {
         )}
       </div>
 
-      <div className="flex gap-1 rounded-xl bg-zinc-100 p-1 text-sm font-medium">
+      <div className="inline-flex gap-1 rounded-xl bg-zinc-100 p-1 text-sm font-medium">
         {(
           [
             ["board", t("Board")],
@@ -402,21 +411,21 @@ export default function Laundry() {
           <button
             key={id}
             className={cn(
-              "flex-1 rounded-lg px-3 py-1.5 transition",
+              "rounded-lg px-4 py-1.5 transition",
               tab === id
                 ? "bg-white text-zinc-900 shadow-sm"
                 : "text-zinc-500 hover:text-zinc-700",
             )}
             onClick={() => setTab(id)}
           >
-            {label}
+            {translate(label)}
           </button>
         ))}
       </div>
 
       {error && (
         <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          {error}
+          {translate(error)}
         </p>
       )}
 
@@ -441,6 +450,7 @@ export default function Laundry() {
           rates={rates}
           property={property}
           canEdit={canEditRates}
+          canDelete={canDeleteRates}
           onChanged={reload}
         />
       )}
@@ -532,9 +542,7 @@ export default function Laundry() {
               }
               onClick={submitCollect}
             >
-              {t("Collect {n} piece{s} · {total}", {
-                n: countPieces,
-                s: countPieces === 1 ? "" : "s",
+              {tn(countPieces, "Collect {n} piece · {total}", "Collect {n} pieces · {total}", {
                 total: `${cur()}${inr(countTotal)}`,
               })}
             </Button>
@@ -564,7 +572,7 @@ export default function Laundry() {
                           setCounting({ ...counting, comp: e.target.checked })
                         }
                       />
-                      {t("Complimentary — don't bill the guest")}
+                      {t("Complimentary (don't bill the guest)")}
                     </label>
                   </>
                 ) : (
@@ -602,7 +610,7 @@ export default function Laundry() {
                         {r.item_name}
                       </p>
                       <p className="text-xs text-zinc-400">
-                        {r.service_type} · {cur()}{inr(price)}
+                        {translate(r.service_type)} · {cur()}{inr(price)}
                       </p>
                     </div>
                     <Stepper
@@ -628,7 +636,7 @@ export default function Laundry() {
               })}
               {rates.length === 0 && (
                 <p className="py-4 text-center text-sm text-zinc-400">
-                  {t("No rate card yet — add laundry rates in the Price menu tab.")}
+                  {t("No rate card yet - add laundry rates in the Price menu tab.")}
                 </p>
               )}
             </div>
@@ -682,7 +690,7 @@ export default function Laundry() {
                         {it.item_name}
                       </p>
                       <p className="text-xs text-zinc-400">
-                        {it.service_type} · {t("collected {n}", { n: it.qty })}
+                        {translate(it.service_type)} · {t("collected {n}", { n: it.qty })}
                       </p>
                     </div>
                     <Stepper
@@ -714,7 +722,7 @@ export default function Laundry() {
             {returnPending > 0 && (
               <input
                 className="w-full rounded-xl border border-rose-300 bg-rose-50 px-3 py-2.5 text-sm"
-                placeholder={t("{n} piece(s) short — why? (required)", { n: returnPending })}
+                placeholder={t("{n} piece(s) short - why? (required)", { n: returnPending })}
                 value={returning.note}
                 onChange={(e) =>
                   setReturning({ ...returning, note: e.target.value })
@@ -728,7 +736,7 @@ export default function Laundry() {
       {/* cancel drawer */}
       {cancelling && (
         <Sheet
-          title={t("Cancel laundry — room {room}", { room: cancelling.order.room_no })}
+          title={t("Cancel laundry - room {room}", { room: cancelling.order.room_no })}
           onClose={() => setCancelling(null)}
           footer={
             <Button
@@ -743,7 +751,7 @@ export default function Laundry() {
         >
           <div className="space-y-3">
             <p className="text-sm text-zinc-500">
-              {t("This closes the bag without billing. Tell us why — it's recorded on the order.")}
+              {t("This closes the bag without billing. Tell us why - it's recorded on the order.")}
             </p>
             <input
               className={inputCls}
@@ -865,17 +873,19 @@ function Stepper({
   )
 }
 
-/** The price menu (rate card) — read-only for viewers, editable for
+/** The price menu (rate card) - read-only for viewers, editable for
  * Front Desk / Finance. Adapted from Settings' LaundryRatesCard. */
 function PriceMenu({
   rates,
   property,
   canEdit,
+  canDelete,
   onChanged,
 }: {
   rates: Rate[]
   property: string
   canEdit: boolean
+  canDelete: boolean
   onChanged: () => void
 }) {
   const { t } = useT()
@@ -913,7 +923,7 @@ function PriceMenu({
         <div>
           <CardTitle>{t("Laundry rate card")}</CardTitle>
           <p className="mt-0.5 text-xs text-zinc-400">
-            {t("Per-item prices the app quotes and bills from. Blank express = 1.5× the normal rate.")}
+            {t("Per-item prices the app quotes and bills from. A blank express price uses the multiplier in Settings → Housekeeping.")}
           </p>
         </div>
         {canEdit && (
@@ -930,7 +940,7 @@ function PriceMenu({
       <CardContent>
         {err && (
           <p className="mb-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
-            {err}
+            {translate(err)}
           </p>
         )}
         {form && (
@@ -948,7 +958,7 @@ function PriceMenu({
               onChange={(e) => setForm({ ...form, service: e.target.value })}
             >
               {LAUNDRY_SERVICES.map((s) => (
-                <option key={s}>{s}</option>
+                <option key={s} value={s}>{translate(s)}</option>
               ))}
             </select>
             <input
@@ -983,7 +993,7 @@ function PriceMenu({
         {rates.length === 0 ? (
           <p className="py-3 text-sm text-zinc-400">
             {t("No rates yet{hint}", {
-              hint: canEdit ? t(" — add the first item.") : ".",
+              hint: canEdit ? t(" - add the first item.") : ".",
             })}
           </p>
         ) : (
@@ -1001,7 +1011,7 @@ function PriceMenu({
               {rates.map((r) => (
                 <tr key={r.name} className="border-t border-zinc-100">
                   <td className="py-1.5 font-medium">{r.item_name}</td>
-                  <td className="text-zinc-500">{r.service_type}</td>
+                  <td className="text-zinc-500">{translate(r.service_type)}</td>
                   <td className="text-right tabular-nums">{cur()}{inr(r.rate)}</td>
                   <td className="text-right tabular-nums text-zinc-500">
                     {cur()}{inr(r.express_rate)}
@@ -1022,17 +1032,19 @@ function PriceMenu({
                       >
                         {t("Edit")}
                       </button>
-                      <button
-                        className="ml-2 text-xs text-zinc-400 hover:text-rose-600"
-                        onClick={async () => {
-                          await call("kamra.laundry.delete_laundry_rate", {
-                            name: r.name,
-                          })
-                          onChanged()
-                        }}
-                      >
-                        {t("Delete")}
-                      </button>
+                      {canDelete && (
+                        <button
+                          className="ml-2 text-xs text-zinc-400 hover:text-rose-600"
+                          onClick={async () => {
+                            await call("kamra.laundry.delete_laundry_rate", {
+                              name: r.name,
+                            })
+                            onChanged()
+                          }}
+                        >
+                          {t("Delete")}
+                        </button>
+                      )}
                     </td>
                   )}
                 </tr>
@@ -1056,7 +1068,7 @@ interface Revenue {
   by_service: { service_type: string; pieces: number; revenue: number }[]
 }
 
-/** Billing view — a revenue rollup plus the recent orders and whether each
+/** Billing view - a revenue rollup plus the recent orders and whether each
  * charge posted to the folio. */
 function Billing({
   recent,
@@ -1065,7 +1077,7 @@ function Billing({
   recent: LaundryOrder[]
   property: string
 }) {
-  const { t } = useT()
+  const { t, tn } = useT()
   const delivered = recent.filter((o) => o.status === "Delivered")
   const daySum = delivered.reduce((s, o) => s + (o.total || 0), 0)
   const [rev, setRev] = useState<Revenue | null>(null)
@@ -1092,10 +1104,7 @@ function Billing({
             </div>
             {rev.non_billable_orders > 0 && (
               <p className="mt-2 text-xs text-zinc-400">
-                {t("+{n} house / complimentary order{s} (not billed)", {
-                  n: rev.non_billable_orders,
-                  s: rev.non_billable_orders === 1 ? "" : "s",
-                })}
+                {tn(rev.non_billable_orders, "+{n} house / complimentary order (not billed)", "+{n} house / complimentary orders (not billed)")}
               </p>
             )}
             {rev.by_service.length > 0 && (
@@ -1113,7 +1122,7 @@ function Billing({
                       key={s.service_type}
                       className="border-t border-zinc-100"
                     >
-                      <td className="py-1.5">{s.service_type}</td>
+                      <td className="py-1.5">{translate(s.service_type)}</td>
                       <td className="text-right tabular-nums">{s.pieces}</td>
                       <td className="text-right tabular-nums">
                         {cur()}{inr(s.revenue)}
@@ -1153,7 +1162,7 @@ function Billing({
                     {o.shortage_note && (
                       <span
                         className="ml-1 text-rose-500"
-                        title={o.shortage_note}
+                        title={translate(o.shortage_note)}
                       >
                         !
                       </span>
@@ -1162,7 +1171,7 @@ function Billing({
                   <td className="text-zinc-500">{o.guest_name || o.name}</td>
                   <td className="text-right tabular-nums">{o.pieces}</td>
                   <td className="text-right tabular-nums">
-                    {o.total > 0 ? `${cur()}${inr(o.total)}` : "—"}
+                    {o.total > 0 ? `${cur()}${inr(o.total)}` : "-"}
                   </td>
                   <td>
                     <Badge tone={STATUS_TONE[o.status] || "zinc"}>
@@ -1171,7 +1180,7 @@ function Billing({
                   </td>
                   <td>
                     {o.status !== "Delivered" ? (
-                      <span className="text-xs text-zinc-400">—</span>
+                      <span className="text-xs text-zinc-400"> - </span>
                     ) : o.posted_to_folio ? (
                       <span className="text-xs font-medium text-emerald-700">
                         {t("Posted")}
@@ -1200,9 +1209,10 @@ function Billing({
 }
 
 function Stat({ label, value }: { label: string; value: string | number }) {
+  useUILanguage()
   return (
     <div className="rounded-xl border border-zinc-200 bg-white p-3">
-      <p className="text-xs text-zinc-400">{label}</p>
+      <p className="text-xs text-zinc-400">{translate(label)}</p>
       <p className="mt-0.5 text-lg font-semibold tabular-nums">{value}</p>
     </div>
   )

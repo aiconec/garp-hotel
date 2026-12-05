@@ -1,18 +1,22 @@
-/*  Room Board for the housekeeping supervisor (#99): every room at a
+/*  Housekeeping Board for the housekeeping supervisor (#99): every room at a
     glance - status, who is in it, who is on it - inside the Housekeeping
     module, not just on the front desk's Today. Status changes go through
     set_housekeeping_status, which checks role, property and DocPerm. */
 
 import { useCallback, useEffect, useState } from "react"
-import { BedDouble, LogOut, RefreshCw, User } from "lucide-react"
+import { BedDouble, Lock, LogOut, RefreshCw, User, UserPlus } from "lucide-react"
 import { call, getCurrentProperty, setHousekeepingStatus } from "../lib/api"
 import { serverError } from "../lib/resource"
 import { Button } from "../components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { cn } from "../lib/utils"
-import { useT } from "../lib/i18n"
+import { sortFloors, type FloorOrder } from "../lib/floors"
+import { useT, t as translate, uiDateLocale } from "../lib/i18n"
+import { InspectionQuality, RoomStatusCases } from "../components/HkQuality"
 
-type HkStatus = "Clean" | "Dirty" | "Inspected" | "Out of Order"
+
+// Ready: passed its inspection when the turnover profile requires one
+type HkStatus = "Clean" | "Dirty" | "Inspected" | "Ready" | "Out of Order"
 
 interface BoardRoom {
   name: string
@@ -23,6 +27,11 @@ interface BoardRoom {
   occupancy_status: "Vacant" | "Occupied"
   guest_name: string | null
   due_out: boolean
+  /** a same-day (hourly) stay - the room turns today, at etd */
+  day_use?: boolean
+  etd?: string | null
+  /** held out of service today (a Room Block), as the Room Board shows it */
+  block?: { reason: string | null; to_date: string } | null
   task: {
     name: string
     type: string
@@ -32,7 +41,7 @@ interface BoardRoom {
   } | null
 }
 
-const STATUSES: HkStatus[] = ["Dirty", "Clean", "Inspected", "Out of Order"]
+const STATUSES: HkStatus[] = ["Dirty", "Clean", "Inspected", "Ready", "Out of Order"]
 // an attendant marks rooms Clean / Dirty; passing or blocking a room is the
 // supervisor's call - the server enforces the same rule
 const ATTENDANT: HkStatus[] = ["Dirty", "Clean"]
@@ -40,17 +49,29 @@ const ATTENDANT: HkStatus[] = ["Dirty", "Clean"]
 const tone: Record<HkStatus, string> = {
   Clean: "border-emerald-300 bg-emerald-50 text-emerald-900",
   Inspected: "border-sky-300 bg-sky-50 text-sky-900",
+  Ready: "border-teal-400 bg-teal-50 text-teal-900",
   Dirty: "border-amber-300 bg-amber-50 text-amber-900",
   "Out of Order": "border-rose-300 bg-rose-50 text-rose-900",
 }
 const dot: Record<HkStatus, string> = {
   Clean: "bg-emerald-500",
   Inspected: "bg-sky-500",
+  Ready: "bg-teal-500",
   Dirty: "bg-amber-500",
   "Out of Order": "bg-rose-500",
 }
 
-type Filter = "All" | HkStatus | "Due out" | "Has task"
+type Filter = "All" | HkStatus | "Out of service" | "Due out" | "Has task"
+
+// a live Room Block marks the room, occupied or not, as the Room Board does
+const isBlocked = (r: BoardRoom) => !!r.block
+
+// a block's to_date is exclusive: the room is back in service that day
+const backOn = (iso: string) =>
+  new Date(iso.slice(0, 10) + "T00:00:00").toLocaleDateString(uiDateLocale("en-GB"), {
+    day: "numeric",
+    month: "short",
+  })
 
 export default function HousekeepingBoard() {
   const { t } = useT()
@@ -61,14 +82,26 @@ export default function HousekeepingBoard() {
   const [open, setOpen] = useState<string | null>(null)
   const [floor, setFloor] = useState("All")
   const [filter, setFilter] = useState<Filter>("All")
+  const [floorOrder, setFloorOrder] = useState<FloorOrder[]>([])
+  const [roomTypes, setRoomTypes] = useState<{ name: string; room_type_name: string }[]>([])
+  const [type, setType] = useState("All")
+  // housekeepers a supervisor can hand a task to (hk_assign_task)
+  const [staff, setStaff] = useState<{ user: string; full_name: string }[]>([])
 
   const load = useCallback(() => {
-    call<{ rooms: BoardRoom[]; can_supervise: boolean }>("kamra.api.room_board", {
+    call<{
+      rooms: BoardRoom[]
+      can_supervise: boolean
+      floors?: FloorOrder[]
+      room_types?: { name: string; room_type_name: string }[]
+    }>("kamra.api.room_board", {
       property: getCurrentProperty(),
     })
       .then((d) => {
         setRooms(d.rooms)
         setCanSupervise(d.can_supervise)
+        setFloorOrder(d.floors ?? [])
+        setRoomTypes(d.room_types ?? [])
         setError(null)
       })
       .catch((e) => setError(serverError(e)))
@@ -76,9 +109,35 @@ export default function HousekeepingBoard() {
 
   useEffect(() => {
     load()
-    const id = setInterval(load, 30_000)
+    // Match Rooms/Today: 60s poll, skip while the tab is hidden.
+    const id = setInterval(() => {
+      if (document.visibilityState === "hidden") return
+      load()
+    }, 60_000)
     return () => clearInterval(id)
   }, [load])
+
+  useEffect(() => {
+    if (!canSupervise) return
+    call<{ user: string; full_name: string }[]>("kamra.api.hk_staff", {
+      property: getCurrentProperty(),
+    })
+      .then(setStaff)
+      .catch(() => setStaff([]))
+  }, [canSupervise])
+
+  async function assign(room: string, task: string, user: string) {
+    setBusy(room)
+    setOpen(null)
+    try {
+      await call("kamra.api.hk_assign_task", { task, user })
+      load()
+    } catch (e) {
+      setError(serverError(e))
+    } finally {
+      setBusy(null)
+    }
+  }
 
   async function setStatus(room: string, status: HkStatus) {
     setBusy(room)
@@ -96,22 +155,33 @@ export default function HousekeepingBoard() {
   if (error && !rooms)
     return (
       <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-        {error}
+        {translate(error)}
       </div>
     )
   if (!rooms) return <p className="py-10 text-center text-zinc-400">{t("Loading…")}</p>
 
-  const floors = Array.from(new Set(rooms.map((r) => r.floor).filter(Boolean))).sort() as string[]
+  const floors = sortFloors(
+    Array.from(new Set(rooms.map((r) => r.floor).filter(Boolean))) as string[],
+    floorOrder,
+  )
   const counts = Object.fromEntries(
     STATUSES.map((s) => [s, rooms.filter((r) => r.housekeeping_status === s).length]),
   ) as Record<HkStatus, number>
   const dueOut = rooms.filter((r) => r.due_out).length
   const withTask = rooms.filter((r) => r.task).length
+  const outOfService = rooms.filter(isBlocked).length
   const shown = rooms.filter(
     (r) =>
       (floor === "All" || r.floor === floor) &&
+      (type === "All" || r.room_type === type) &&
       (filter === "All" ||
-        (filter === "Due out" ? r.due_out : filter === "Has task" ? !!r.task : r.housekeeping_status === filter)),
+        (filter === "Due out"
+          ? r.due_out
+          : filter === "Has task"
+            ? !!r.task
+            : filter === "Out of service"
+              ? isBlocked(r)
+              : r.housekeeping_status === filter)),
   )
   const groups = floor === "All" && floors.length ? floors : [floor === "All" ? "" : floor]
   const choices = canSupervise ? STATUSES : ATTENDANT
@@ -120,7 +190,7 @@ export default function HousekeepingBoard() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-zinc-900">{t("Room Board")}</h1>
+          <h1 className="text-xl font-semibold text-zinc-900">{t("Housekeeping Board")}</h1>
           <p className="text-sm text-zinc-500">
             {canSupervise
               ? t("Every room at a glance. Tap a room to set its status.")
@@ -135,7 +205,7 @@ export default function HousekeepingBoard() {
 
       {error && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">
-          {error}
+          {translate(error)}
         </div>
       )}
 
@@ -143,7 +213,13 @@ export default function HousekeepingBoard() {
         {(
           [
             ["All", rooms.length, "bg-zinc-400"],
-            ...STATUSES.map((s) => [s, counts[s], dot[s]]),
+            // Ready only exists where inspections are on - no empty chip otherwise
+            ...STATUSES.filter((s) => s !== "Ready" || counts.Ready > 0 || filter === "Ready").map(
+              (s) => [s, counts[s], dot[s]],
+            ),
+            ...(outOfService > 0 || filter === "Out of service"
+              ? [["Out of service", outOfService, "bg-rose-500"]]
+              : []),
             ["Due out", dueOut, "bg-violet-500"],
             ["Has task", withTask, "bg-zinc-700"],
           ] as [Filter, number, string][]
@@ -167,9 +243,28 @@ export default function HousekeepingBoard() {
         ))}
       </div>
 
+      <RoomStatusCases staff={staff} />
+      {canSupervise && <InspectionQuality />}
+
       <Card data-tour="hk-rooms">
         <CardHeader>
           <CardTitle>{t("Rooms")}</CardTitle>
+          <div className="flex flex-wrap items-center gap-2">
+          {roomTypes.length > 1 && (
+            <select
+              value={type}
+              onChange={(e) => setType(e.target.value)}
+              aria-label={t("Room type")}
+              className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-xs"
+            >
+              <option value="All">{t("All room types")}</option>
+              {roomTypes.map((rt) => (
+                <option key={rt.name} value={rt.name}>
+                  {rt.room_type_name}
+                </option>
+              ))}
+            </select>
+          )}
           {floors.length > 1 && (
             <div className="flex flex-wrap gap-1">
               {["All", ...floors].map((f) => (
@@ -187,6 +282,7 @@ export default function HousekeepingBoard() {
               ))}
             </div>
           )}
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           {shown.length === 0 && (
@@ -214,13 +310,14 @@ export default function HousekeepingBoard() {
                         className={cn(
                           "w-full rounded-lg border px-3 py-2.5 text-left transition-colors",
                           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600",
-                          tone[r.housekeeping_status],
+                          isBlocked(r) ? tone["Out of Order"] : tone[r.housekeeping_status],
                           busy === r.name && "opacity-60",
                         )}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-base font-semibold">{r.room_number}</span>
                           <span className="flex items-center gap-1">
+                            {isBlocked(r) && <Lock className="size-3.5" aria-label={t("Out of service")} />}
                             {r.due_out && (
                               <LogOut className="size-3.5 text-violet-600" aria-label={t("Due out")} />
                             )}
@@ -230,10 +327,25 @@ export default function HousekeepingBoard() {
                           </span>
                         </div>
                         <div className="mt-0.5 text-[11px] font-medium uppercase tracking-wide opacity-80">
-                          {t(r.housekeeping_status)}
+                          {isBlocked(r) ? t("Out of service") : t(r.housekeeping_status)}
                         </div>
+                        {isBlocked(r) && r.block?.reason && (
+                          <div className="mt-1 truncate text-xs opacity-80" title={t(r.block.reason)}>
+                            {t(r.block.reason)}
+                          </div>
+                        )}
+                        {isBlocked(r) && r.block?.to_date && (
+                          <div className="mt-0.5 text-xs opacity-80">
+                            {t("Back on {date}", { date: backOn(r.block.to_date) })}
+                          </div>
+                        )}
                         {r.guest_name && (
                           <div className="mt-1 truncate text-xs opacity-80">{r.guest_name}</div>
+                        )}
+                        {r.day_use && (
+                          <div className="mt-1 inline-flex items-center gap-1 rounded bg-violet-100/80 px-1.5 py-0.5 text-[11px] font-medium text-violet-800">
+                            {r.etd ? t("Day use · out {time}", { time: r.etd }) : t("Day use")}
+                          </div>
                         )}
                         {r.task && (
                           <div className="mt-1.5 flex items-center gap-1 truncate rounded bg-white/70 px-1.5 py-0.5 text-[11px] text-zinc-700">
@@ -263,6 +375,28 @@ export default function HousekeepingBoard() {
                                 {t("Mark {status}", { status: t(s) })}
                               </button>
                             ))}
+                          {canSupervise && r.task && (
+                            <div className="border-t border-zinc-100 px-3 py-2">
+                              <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-500">
+                                <UserPlus className="size-3.5" aria-hidden />
+                                {t("Assign {task} to", { task: t(r.task.type) })}
+                              </label>
+                              <select
+                                className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm"
+                                value=""
+                                onChange={(e) => e.target.value && assign(r.name, r.task!.name, e.target.value)}
+                              >
+                                <option value="">
+                                  {staff.length ? t("Choose a housekeeper…") : t("No housekeeping staff")}
+                                </option>
+                                {staff.map((u) => (
+                                  <option key={u.user} value={u.user}>
+                                    {u.full_name}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

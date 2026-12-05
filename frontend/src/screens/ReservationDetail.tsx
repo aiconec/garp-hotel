@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
-import { Link } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
+import { useRealtime } from "../lib/realtime"
 import {
   BedDouble,
   CalendarDays,
@@ -12,16 +13,18 @@ import {
   Star,
   TriangleAlert,
   User,
+  UserX,
 } from "lucide-react"
 
 import {
-  amendStay,
+  acceptBookingRequest,
+  amendStayConfirmed,
   call,
-  checkIn,
-  checkOut,
+  declineBookingRequest,
   idDocumentImage,
   promoteWaitlist,
   reservationDetail,
+  setLateArrival,
   verifyPrecheckin,
   type ReservationDetail as Detail,
 } from "../lib/api"
@@ -30,13 +33,24 @@ import { serverError, updateResource, type Row } from "../lib/resource"
 import { Badge } from "../components/ui/badge"
 import { Button } from "../components/ui/button"
 import CancelPanel from "../components/CancelPanel"
+import NoShowDialog from "../components/NoShowDialog"
+import ReinstatePanel from "../components/ReinstatePanel"
+import ReverseCheckInPanel from "../components/ReverseCheckInPanel"
 import LinkedRecords from "../components/LinkedRecords"
 import DepositPanel from "../components/DepositPanel"
+import SecurityDepositPanel from "../components/SecurityDepositPanel"
 import RoomChangeDialog from "../components/RoomChangeDialog"
-import { cur, moneyLocale } from "../lib/money"
+import CheckOutDialog from "../components/CheckOutDialog"
+import CheckInDialog from "../components/CheckInDialog"
+import StayInstructions from "../components/StayInstructions"
+import StayRates from "../components/StayRates"
+import ChangeGuestDialog from "../components/ChangeGuestDialog"
+import { useAuth } from "../lib/auth"
+import { cur, fmtAmount } from "../lib/money"
+import { t as translate, tn, useUILanguage } from "../lib/i18n"
 
 const inr = (n: number) =>
-  `${cur()}` + Number(n || 0).toLocaleString(moneyLocale(), { maximumFractionDigits: 0 })
+  `${cur()}` + fmtAmount(n || 0)
 
 const STATUS_TONE: Record<string, string> = {
   Waitlist: "bg-amber-100 text-amber-800",
@@ -53,12 +67,13 @@ function Card(props: {
   action?: React.ReactNode
   children: React.ReactNode
 }) {
+  useUILanguage()
   return (
     <div className="rounded-xl border border-zinc-200 bg-white p-4">
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2 text-sm font-semibold text-zinc-700">
           <span className="text-zinc-400">{props.icon}</span>
-          {props.title}
+          {translate(props.title)}
         </div>
         {props.action}
       </div>
@@ -68,9 +83,10 @@ function Card(props: {
 }
 
 function Field(props: { label: string; value: React.ReactNode }) {
+  useUILanguage()
   return (
     <div>
-      <dt className="text-xs text-zinc-400">{props.label}</dt>
+      <dt className="text-xs text-zinc-400">{translate(props.label)}</dt>
       <dd className="mt-0.5 text-sm text-zinc-800">{props.value || "-"}</dd>
     </div>
   )
@@ -83,6 +99,7 @@ function Field(props: { label: string; value: React.ReactNode }) {
    deny to Front Desk. Linking it would show the GM a photo and the desk a
    broken image. */
 function IdentityCard({ d, reload }: { d: Detail; reload: () => void }) {
+  useUILanguage()
   const [img, setImg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -100,7 +117,7 @@ function IdentityCard({ d, reload }: { d: Detail; reload: () => void }) {
       await verifyPrecheckin(d.name)
       reload()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e))
+      setErr(e instanceof Error ? translate(e.message) : String(e))
     } finally {
       setBusy(false)
     }
@@ -111,55 +128,49 @@ function IdentityCard({ d, reload }: { d: Detail; reload: () => void }) {
   return (
     <Card
       icon={<Fingerprint className="size-4" />}
-      title="Identity"
+      title={translate("Identity")}
       action={
         d.warnings.id_unverified ? (
           <Button variant="outline" disabled={busy} onClick={verify}>
-            <ShieldCheck className="size-4" /> Verify identity
-          </Button>
+            <ShieldCheck className="size-4" />{translate(" Verify identity")}</Button>
         ) : d.precheckin_verified_by ? (
           <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-            <ShieldCheck className="size-3.5" />
-            Verified by {d.precheckin_verified_by.split("@")[0]}
+            <ShieldCheck className="size-3.5" />{translate("Verified by ")}{d.precheckin_verified_by.split("@")[0]}
           </span>
         ) : undefined
       }
     >
       <dl className="mb-3 grid grid-cols-2 gap-3">
-        <Field label="Pre-check-in" value={d.precheckin_status} />
-        <Field label="ID captured by" value={d.id_document_source} />
+        <Field label={translate("Pre-check-in")} value={d.precheckin_status} />
+        <Field label={translate("ID captured by")} value={d.id_document_source} />
       </dl>
 
       {img ? (
-        <img src={img} alt="Guest ID document"
+        <img src={img} alt={translate("Guest ID document")}
           className="max-h-56 w-auto rounded-lg border border-zinc-200" />
       ) : d.id_document ? (
-        <p className="text-sm text-zinc-400">Loading the document…</p>
+        <p className="text-sm text-zinc-400">{translate("Loading the document…")}</p>
       ) : d.id_document_discarded ? (
-        <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-500">
-          ID document discarded at checkout, per this property's retention policy.
-        </p>
+        <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-500">{translate("ID document discarded at checkout, per this property's retention policy.")}</p>
       ) : open ? (
         <div className="space-y-2">
           {/* A warning, never a gate. The guest is standing here with a
               physical card; check-in works with or without this. */}
           <div className="flex items-start gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
-            <TriangleAlert className="mt-px size-3.5 shrink-0" />
-            No ID document on file — capture it at the counter.
-          </div>
+            <TriangleAlert className="mt-px size-3.5 shrink-0" />{translate("No ID document on file - capture it at the counter.")}</div>
           <IdDocumentField
             method="kamra.api.upload_id_document"
             params={{ reservation: d.name }}
             uploaded={false}
             onUploaded={reload}
-            label="Photograph the guest's ID"
+            label={translate("Photograph the guest's ID")}
           />
         </div>
       ) : null}
 
       {err && (
         <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-          {err}
+          {translate(err)}
         </p>
       )}
     </Card>
@@ -183,11 +194,17 @@ export default function ReservationDetail({
   reload: () => void
   onClose: () => void
 }) {
+  useUILanguage()
   const name = String(row.name)
   const [d, setD] = useState<Detail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [reinstated, setReinstated] = useState<string[]>([])
+  const [reverseKeys, setReverseKeys] = useState<string | null>(null)
   const [changingRoom, setChangingRoom] = useState(false)
+  const [changingGuest, setChangingGuest] = useState(false)
+  const { allowed } = useAuth()
+  const [declineReason, setDeclineReason] = useState("")
 
   const refresh = useCallback(() => {
     reservationDetail(name)
@@ -197,25 +214,77 @@ export default function ReservationDetail({
 
   useEffect(() => refresh(), [refresh])
 
-  // stay-date amend
+  // A payment through the gateway lands server-side (webhook → folio save →
+  // "kamra_changed"); re-fetch this booking when the property changes.
+  useRealtime(refresh)
+
+  // While a payment link is out and money is still due, also poll gently
+  // (the socket may be down, e.g. behind the dev proxy) and re-check when
+  // the tab regains focus - the guest often pays while staff wait.
+  const linkPending =
+    !!d?.deposit?.link_url && (d?.deposit?.due ?? 0) > 0.009
+  useEffect(() => {
+    if (!linkPending) return
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") refresh()
+    }, 8000)
+    const onVis = () => {
+      if (document.visibilityState === "visible") refresh()
+    }
+    document.addEventListener("visibilitychange", onVis)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener("visibilitychange", onVis)
+    }
+  }, [linkPending, refresh])
+
+  // stay-date amend - re-seeded only when the stored dates change, so a
+  // background refresh never wipes what staff are typing
   const [ci, setCi] = useState("")
   const [co, setCo] = useState("")
+  const savedCi = d?.check_in_date
+  const savedCo = d?.check_out_date
   useEffect(() => {
-    if (d) {
-      setCi(d.check_in_date)
-      setCo(d.check_out_date)
-    }
-  }, [d])
+    if (savedCi) setCi(savedCi)
+    if (savedCo) setCo(savedCo)
+  }, [savedCi, savedCo])
 
   // editable special requests
   const [req, setReq] = useState<string>("")
   const [reqDirty, setReqDirty] = useState(false)
+  const savedReq = d ? d.special_requests ?? "" : null
   useEffect(() => {
-    if (d) {
-      setReq(d.special_requests ?? "")
+    if (savedReq !== null) {
+      setReq(savedReq)
       setReqDirty(false)
     }
-  }, [d])
+  }, [savedReq])
+  const navigate = useNavigate()
+  const [checkingOut, setCheckingOut] = useState(false)
+  const [checkingIn, setCheckingIn] = useState(false)
+  const [markingNoShow, setMarkingNoShow] = useState(false)
+  const [groupNotice, setGroupNotice] = useState<string | null>(null)
+
+  function checkInGroup(group: NonNullable<Detail["group"]>) {
+    if (!confirm(translate("Check in all {v0} waiting rooms of {v1}? Rooms with no room number get a free room of their type.", {
+      v0: String(group.to_check_in), v1: group.group_name,
+    }))) return
+    act(async () => {
+      const out = await call<{ results: { checked_in?: number; skipped?: string; error?: string }[] }>(
+        "kamra.api.group_check_in", { group_booking: group.name })
+      const done = out.results.filter((r) => r.checked_in).length
+      const failed = out.results.filter((r) => r.skipped || r.error)
+      setGroupNotice([
+        translate("{v0} checked in", { v0: String(done) }),
+        failed.length
+          ? translate("{v0} skipped: {v1}", {
+              v0: String(failed.length),
+              v1: [...new Set(failed.map((r) => translate(r.skipped ?? r.error ?? "")))].join("; "),
+            })
+          : "",
+      ].filter(Boolean).join(", "))
+    })
+  }
 
   async function act(fn: () => Promise<unknown>) {
     setBusy(true)
@@ -234,7 +303,7 @@ export default function ReservationDetail({
   if (!d)
     return (
       <p className="py-10 text-center text-sm text-zinc-400">
-        {error ?? "Loading…"}
+        {translate(error) ?? translate("Loading…")}
       </p>
     )
 
@@ -243,7 +312,7 @@ export default function ReservationDetail({
 
   return (
     <div className="space-y-4">
-      <LinkedRecords doctype="Reservation" name={String(row.name)} />
+            <LinkedRecords doctype="Reservation" name={String(row.name)} />
       {/* status + provenance */}
       <div className="flex flex-wrap items-center gap-2">
         <span
@@ -252,58 +321,56 @@ export default function ReservationDetail({
             (STATUS_TONE[d.status] ?? "bg-zinc-100 text-zinc-700")
           }
         >
-          {d.status}
+          {translate(d.status)}
         </span>
         {d.booking_type && d.booking_type !== "Individual" && (
-          <Badge>{d.booking_type}</Badge>
+          <Badge>{translate(d.booking_type)}</Badge>
         )}
-        {d.source && <Badge>{d.source}</Badge>}
-        {d.channel && <Badge>{d.channel}</Badge>}
+        {d.source && <Badge>{translate(d.source)}</Badge>}
+        {d.channel && <Badge>{translate(d.channel)}</Badge>}
         {d.guest?.vip === 1 && (
           <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
             <Star className="size-3" /> VIP
           </span>
         )}
-        {d.guest?.blacklisted === 1 && <Badge tone="rose">Blacklisted</Badge>}
+        {d.guest?.blacklisted === 1 && <Badge tone="rose">{translate("Blacklisted")}</Badge>}
       </div>
 
       {error && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          {error}
+          {translate(error)}
         </div>
       )}
 
       {/* money - the question everyone asks first */}
       <Card
         icon={<CreditCard className="size-4" />}
-        title="Billing"
+        title={translate("Billing")}
         action={
           d.folio_name ? (
             <Link
               to={`/billing/${encodeURIComponent(d.folio_name)}`}
               onClick={onClose}
               className="text-xs font-medium text-brand-700 hover:underline"
-            >
-              Open folio →
-            </Link>
+            >{translate("Open folio →")}</Link>
           ) : undefined
         }
       >
         <div className="grid grid-cols-3 gap-3">
           <div>
-            <div className="text-xs text-zinc-400">Total</div>
+            <div className="text-xs text-zinc-400">{translate("Total")}</div>
             <div className="text-lg font-semibold text-zinc-900">
               {inr(money.total)}
             </div>
           </div>
           <div>
-            <div className="text-xs text-zinc-400">Paid</div>
+            <div className="text-xs text-zinc-400">{translate("Paid")}</div>
             <div className="text-lg font-semibold text-emerald-700">
               {inr(money.paid)}
             </div>
           </div>
           <div>
-            <div className="text-xs text-zinc-400">Balance due</div>
+            <div className="text-xs text-zinc-400">{translate("Balance due")}</div>
             <div
               className={
                 "text-lg font-semibold " +
@@ -314,12 +381,19 @@ export default function ReservationDetail({
             </div>
           </div>
         </div>
+        {Number(money.refund_due ?? 0) > 0 && (
+          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{translate("Refund due: ")}<span className="font-semibold">{inr(money.refund_due ?? 0)}</span>{" "}{translate("- the advance taken at booking, with no folio or fee against it.")}</div>
+        )}
         <p className="mt-2 text-xs text-zinc-400">
-          {d.status === "Checked In" || d.status === "Checked Out"
-            ? "Live from the guest folio."
-            : money.has_folio
-              ? "Booking total; deposits sit on the guest folio and count at check-in."
-              : "No payment yet - take a deposit below to secure the booking."}
+          {money.source === "folio"
+            ? translate("Live from the guest folio.")
+            : money.source === "none"
+              ? translate("The booking ended without a stay - nothing is owed.")
+              : money.has_folio
+                ? translate("Booking total; deposits sit on the guest folio and count at check-in.")
+                : money.paid > 0
+                  ? translate("Advance taken at booking; the rest is due at check-in.")
+                  : translate("No payment yet - take a deposit below to secure the booking.")}
         </p>
       </Card>
 
@@ -332,12 +406,24 @@ export default function ReservationDetail({
         />
       )}
 
+      {d.security_deposit && (
+        <SecurityDepositPanel
+          reservation={d.name}
+          deposit={d.security_deposit}
+          canStart={["Confirmed", "Checked In"].includes(d.status)}
+          onChanged={() => {
+            refresh()
+            reload()
+          }}
+        />
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2">
         {/* stay + dates (editable) */}
-        <Card icon={<CalendarDays className="size-4" />} title="Stay">
+        <Card icon={<CalendarDays className="size-4" />} title={translate("Stay")}>
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
-              <span className="text-xs text-zinc-400">Check-in</span>
+              <span className="text-xs text-zinc-400">{translate("Check-in")}</span>
               <input
                 type="date"
                 value={ci}
@@ -354,7 +440,7 @@ export default function ReservationDetail({
               />
             </label>
             <label className="block">
-              <span className="text-xs text-zinc-400">Check-out</span>
+              <span className="text-xs text-zinc-400">{translate("Check-out")}</span>
               <input
                 type="date"
                 value={co}
@@ -368,24 +454,82 @@ export default function ReservationDetail({
             <Button
               className="mt-3"
               disabled={busy}
-              onClick={() => act(() => amendStay(name, ci, co))}
+              onClick={() =>
+                act(() =>
+                  amendStayConfirmed(name, ci, co, (p) =>
+                    window.confirm(
+                      translate("New dates re-price this stay: {v0} → {v1}", { v0: String(inr(p.current_amount)), v1: String(inr(p.new_amount)) }) +
+                        ` (${p.difference >= 0 ? "+" : "−"}${inr(Math.abs(p.difference))}).` +
+                        translate(" Confirm the new price with the guest?"),
+                    ),
+                  ),
+                )
+              }
             >
-              {busy ? "Updating…" : "Update dates & re-price"}
+              {busy ? translate("Updating…") : translate("Update dates & re-price")}
             </Button>
           )}
+          {d.status === "Confirmed" && (
+            <label className="mt-3 flex items-start gap-2 text-sm text-zinc-700">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={Boolean(d.late_arrival)}
+                disabled={busy}
+                onChange={(e) => act(() => setLateArrival(name, e.target.checked))}
+              />
+              <span>{translate("Late arrival")}<span className="block text-xs text-zinc-400">{translate("The night audit holds this arrival as Due In instead of marking a no-show; the next audit decides.")}</span>
+              </span>
+            </label>
+          )}
           <dl className="mt-3 grid grid-cols-2 gap-3">
-            <Field label="Nights" value={d.nights} />
+            <Field label={translate("Nights")} value={d.nights} />
             <Field
-              label="Guests"
-              value={`${d.adults} adult${d.adults === 1 ? "" : "s"}${
+              label={translate("Guests")}
+              value={`${tn(d.adults, "{n} adult", "{n} adults")}${
                 d.children ? ` · ${d.children} child` : ""
               }`}
             />
-            {d.eta && <Field label="ETA" value={d.eta} />}
+            {d.eta && <Field label={translate("ETA")} value={d.eta} />}
+            {d.night_rates && d.night_rates.length > 0 && (
+              <Field
+                label={translate("Confirmed rate / night")}
+                value={
+                  new Set(d.night_rates.map((n) => n.rate)).size === 1
+                    ? inr(d.night_rates[0].rate)
+                    : `${inr(Math.min(...d.night_rates.map((n) => n.rate)))}-${inr(
+                        Math.max(...d.night_rates.map((n) => n.rate)),
+                      )}`
+                }
+              />
+            )}
             {d.precheckin_status && d.precheckin_status !== "Not Started" && (
-              <Field label="Pre-check-in" value={d.precheckin_status} />
+              <Field label={translate("Pre-check-in")} value={d.precheckin_status} />
             )}
           </dl>
+          <StayRates reservation={name} onSaved={() => { refresh(); reload() }} />
+          {d.booked_check_out_date && (
+            <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              {translate("Left early: booked to {date}.", { date: d.booked_check_out_date })}
+              {d.early_departure_reason ? ` ${d.early_departure_reason}` : ""}
+            </p>
+          )}
+          {(d.occupants ?? []).length > 0 && (
+            <div className="mt-3">
+              <span className="text-xs text-zinc-400">{translate("In the room")}</span>
+              <ul className="mt-1 space-y-0.5 text-sm">
+                {(d.occupants ?? []).map((o, i) => (
+                  <li key={i} className="flex flex-wrap justify-between gap-x-2">
+                    <span className={o.left_at ? "text-zinc-400 line-through" : ""}>{o.full_name}</span>
+                    <span className="text-xs tabular-nums text-zinc-500">
+                      {o.arrived_at ? translate("Arrived {time}", { time: o.arrived_at.slice(0, 16) }) : ""}
+                      {o.left_at ? ` · ${translate("Left {time}", { time: o.left_at.slice(0, 16) })}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </Card>
 
         <IdentityCard d={d} reload={refresh} />
@@ -393,7 +537,7 @@ export default function ReservationDetail({
         {/* room */}
         <Card
           icon={<BedDouble className="size-4" />}
-          title="Room"
+          title={translate("Room")}
           action={
             d.status === "Confirmed" || d.status === "Checked In" ? (
               <button
@@ -401,50 +545,57 @@ export default function ReservationDetail({
                 onClick={() => setChangingRoom(true)}
                 className="text-xs font-medium text-brand-700 hover:underline"
               >
-                {d.room ? "Change room" : "Assign room"}
+                {d.room ? translate("Change room") : translate("Assign room")}
               </button>
             ) : undefined
           }
         >
           <dl className="grid grid-cols-2 gap-3">
-            <Field label="Room type" value={d.room_type_name ?? d.room_type} />
-            <Field label="Room" value={d.room_number ?? d.room ?? "Unassigned"} />
-            {d.meal_plan && <Field label="Meal plan" value={d.meal_plan} />}
-            {d.rate_plan && <Field label="Rate plan" value={d.rate_plan} />}
+            <Field label={translate("Room type")} value={d.room_type_name ?? d.room_type} />
+            <Field label={translate("Room")} value={d.room_number ?? d.room ?? "Unassigned"} />
+            {d.meal_plan && <Field label={translate("Meal plan")} value={d.meal_plan_name || d.meal_plan} />}
+            {d.rate_plan && <Field label={translate("Rate plan")} value={d.rate_plan} />}
           </dl>
           {!d.room && d.status === "Confirmed" && (
-            <p className="mt-2 text-xs text-amber-600">
-              No room assigned yet - use Assign room above before check-in.
-            </p>
+            <p className="mt-2 text-xs text-amber-600">{translate("No room assigned yet - use Assign room above before check-in.")}</p>
           )}
         </Card>
 
         {/* guest - connected to the journey */}
         <Card
           icon={<User className="size-4" />}
-          title="Guest"
+          title={translate("Guest")}
           action={
-            d.guest ? (
-              <Link
-                to={`/guests/${encodeURIComponent(d.guest.name)}`}
-                onClick={onClose}
-                className="text-xs font-medium text-brand-700 hover:underline"
-              >
-                Guest journey →
-              </Link>
-            ) : undefined
+            <span className="flex items-center gap-3">
+              {/* before check-in only: a different person arrived for the booking */}
+              {!["Checked In", "Checked Out", "Cancelled", "No Show"].includes(d.status) &&
+                allowed("Reservation", "handle_stays", ["Front Desk", "Hotel Admin"]) && (
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-brand-700 hover:underline"
+                    onClick={() => setChangingGuest(true)}
+                  >{translate("Change guest")}</button>
+                )}
+              {d.guest && (
+                <Link
+                  to={`/guests/${encodeURIComponent(d.guest.name)}`}
+                  onClick={onClose}
+                  className="text-xs font-medium text-brand-700 hover:underline"
+                >{translate("Guest journey →")}</Link>
+              )}
+            </span>
           }
         >
           {d.guest ? (
             <dl className="grid grid-cols-2 gap-3">
-              <Field label="Name" value={d.guest.full_name} />
-              <Field label="Phone" value={d.guest.phone} />
-              {d.guest.email && <Field label="Email" value={d.guest.email} />}
+              <Field label={translate("Name")} value={d.guest.full_name} />
+              <Field label={translate("Phone")} value={d.guest.phone} />
+              {d.guest.email && <Field label={translate("Email")} value={d.guest.email} />}
               <Field
-                label="History"
+                label={translate("History")}
                 value={
                   d.guest.stays > 0
-                    ? `${d.guest.stays} stay${d.guest.stays === 1 ? "" : "s"}${
+                    ? `${tn(d.guest.stays, "{n} stay", "{n} stays")}${
                         d.guest.last_stay ? ` · last ${d.guest.last_stay}` : ""
                       }`
                     : "First stay"
@@ -452,32 +603,32 @@ export default function ReservationDetail({
               />
             </dl>
           ) : (
-            <p className="text-sm text-zinc-400">No linked guest profile.</p>
+            <p className="text-sm text-zinc-400">{translate("No linked guest profile.")}</p>
           )}
         </Card>
 
         {/* booker / company, when someone booked on the guest's behalf */}
         {(d.booker || d.company || d.travel_agent) && (
-          <Card icon={<User className="size-4" />} title="Booked by">
+          <Card icon={<User className="size-4" />} title={translate("Booked by")}>
             <dl className="grid grid-cols-2 gap-3">
               {d.booker && (
                 <>
-                  <Field label="Booker" value={d.booker.name} />
-                  <Field label="Phone" value={d.booker.phone} />
+                  <Field label={translate("Booker")} value={d.booker.name} />
+                  <Field label={translate("Phone")} value={d.booker.phone} />
                   {d.booker.relation && (
-                    <Field label="Relation" value={d.booker.relation} />
+                    <Field label={translate("Relation")} value={d.booker.relation} />
                   )}
                   {d.booker.contact_preference && (
                     <Field
-                      label="Send updates to"
+                      label={translate("Send updates to")}
                       value={d.booker.contact_preference}
                     />
                   )}
                 </>
               )}
-              {d.company && <Field label="Company" value={d.company} />}
+              {d.company && <Field label={translate("Company")} value={d.company} />}
               {d.travel_agent && (
-                <Field label="Travel agent" value={d.travel_agent} />
+                <Field label={translate("Travel agent")} value={d.travel_agent} />
               )}
             </dl>
           </Card>
@@ -485,14 +636,14 @@ export default function ReservationDetail({
       </div>
 
       {/* special requests - editable */}
-      <Card icon={<FileText className="size-4" />} title="Special requests">
+      <Card icon={<FileText className="size-4" />} title={translate("Special requests")}>
         <textarea
           value={req}
           onChange={(e) => {
             setReq(e.target.value)
             setReqDirty(true)
           }}
-          placeholder="Late check-in, high floor, allergies…"
+          placeholder={translate("Late check-in, high floor, allergies…")}
           className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus:outline-2 focus:outline-offset-1 focus:outline-brand-600"
           rows={2}
         />
@@ -508,23 +659,26 @@ export default function ReservationDetail({
                 }),
               )
             }
-          >
-            Save note
-          </Button>
+          >{translate("Save note")}</Button>
         )}
       </Card>
+
+      {/* per-department instructions (Stay Instruction rows) */}
+      <StayInstructions
+        reservation={name}
+        canAdd={!["Cancelled", "Checked Out", "No Show"].includes(d.status)}
+      />
 
       {/* cancellation record, if any */}
       {d.cancellation && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-          <p className="font-semibold">
-            Cancelled - {d.cancellation.number}
+          <p className="font-semibold">{translate("Cancelled - ")}{d.cancellation.number}
           </p>
           <p className="mt-0.5">
             {d.cancellation.reason}
             {d.cancellation.fee > 0
-              ? ` · fee ${inr(d.cancellation.fee)}`
-              : " · no fee"}
+              ? translate(" · fee {v0}", { v0: String(inr(d.cancellation.fee)) })
+              : translate(" · no fee")}
             {d.cancellation.cancelled_on
               ? ` · ${d.cancellation.cancelled_on}`
               : ""}
@@ -533,17 +687,38 @@ export default function ReservationDetail({
             to={`/cancelled/${encodeURIComponent(name)}`}
             onClick={onClose}
             className="mt-1 inline-block font-medium text-rose-900 underline"
-          >
-            Cancellation letter
-          </Link>
+          >{translate("Cancellation letter")}</Link>
+        </div>
+      )}
+
+      {d.status === "Requested" && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="font-semibold">{translate("Booking request - waiting for your answer")}</p>
+          <p className="mt-0.5 text-xs">{translate("A request holds no room. Accepting checks availability again and takes a room; declining cancels it with no fee and tells the guest.")}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button disabled={busy} onClick={() => act(() => acceptBookingRequest(name))}>{translate("Accept")}</Button>
+            <input
+              value={declineReason}
+              onChange={(e) => setDeclineReason(e.target.value)}
+              placeholder={translate("Reason for declining")}
+              className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm focus:outline-2 focus:outline-offset-1 focus:outline-brand-600"
+            />
+            <Button
+              variant="outline"
+              disabled={busy || !declineReason.trim()}
+              onClick={() =>
+                act(() => declineBookingRequest(name, declineReason.trim()))
+              }
+            >{translate("Decline")}</Button>
+          </div>
         </div>
       )}
 
       {/* primary actions */}
       <div className="flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-4">
-        {/* a website booking waiting on its emailed code (or a request) the
-            desk has confirmed with the guest by phone */}
-        {(d.status === "Held" || d.status === "Requested") && (
+        {/* a website booking waiting on its emailed code, which the desk
+            has confirmed with the guest by phone (a request has Accept above) */}
+        {d.status === "Held" && (
           <Button
             disabled={busy}
             onClick={() =>
@@ -552,7 +727,7 @@ export default function ReservationDetail({
               })
             }
           >
-            <ShieldCheck className="size-4" /> Confirm booking
+            <ShieldCheck className="size-4" />{translate("Confirm booking")}
           </Button>
         )}
         {d.status === "Waitlist" && (
@@ -564,34 +739,70 @@ export default function ReservationDetail({
               })
             }
           >
-            <LogIn className="size-4" /> Promote to a room
-          </Button>
+            <LogIn className="size-4" />{translate(" Promote to a room")}</Button>
         )}
         {/* Adjacent to the button, never wired into it: can_check_in stays
             `status === "Confirmed" && room`. A stale or missing upload must
             not turn a real guest away at the counter. */}
         {d.actions.can_check_in && d.warnings.id_document_missing && (
           <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800">
-            <TriangleAlert className="size-3.5" /> No ID document on file
-          </span>
+            <TriangleAlert className="size-3.5" />{translate(" No ID document on file")}</span>
         )}
         {d.actions.can_check_in && (
-          <Button disabled={busy} onClick={() => act(() => checkIn(name))}>
-            <LogIn className="size-4" /> Check in
+          <Button disabled={busy} onClick={() => setCheckingIn(true)}>
+            <LogIn className="size-4" />{translate(" Check in")}</Button>
+        )}
+        {d.group && d.group.to_check_in > 1 && (
+          <Button variant="outline" disabled={busy} onClick={() => checkInGroup(d.group!)}>
+            <LogIn className="size-4" />
+            {translate("Check in whole group ({v0})", { v0: String(d.group.to_check_in) })}
           </Button>
         )}
-        {d.actions.can_check_out && (
-          <Button disabled={busy} onClick={() => act(() => checkOut(name))}>
-            <LogOut className="size-4" /> Check out
+        {groupNotice && (
+          <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-800">
+            {d.group?.group_name}: {groupNotice}
+          </span>
+        )}
+        {d.status === "Checked In" && (d.checkin_backfill?.length ?? 0) > 0 && (
+          <Button variant="outline" disabled={busy} onClick={() => setCheckingIn(true)}>
+            <TriangleAlert className="size-4 text-amber-600" />
+            Finish check-in ({d.checkin_backfill.length})
           </Button>
+        )}
+        {d.actions.can_no_show && (
+          <Button variant="outline" className="text-rose-700" disabled={busy} onClick={() => setMarkingNoShow(true)}>
+            <UserX className="size-4" />{translate("Mark no-show")}</Button>
+        )}
+        {d.actions.can_check_out && d.security_deposit?.blocks_checkout && (
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800">
+            <ShieldCheck className="size-3.5" />{translate(" Security deposit still held - withhold or refund it")}</span>
+        )}
+        {d.actions.can_check_out && (
+          <Button disabled={busy} onClick={() => setCheckingOut(true)}>
+            <LogOut className="size-4" />{translate(" Check out")}</Button>
+        )}
+        {d.actions.can_reinstate && (
+          <ReinstatePanel reservation={name} onDone={(w) => { setReinstated(w); refresh(); reload() }} />
+        )}
+        {d.actions.can_reverse_check_in && (
+          <ReverseCheckInPanel reservation={name} onDone={(k) => { setReverseKeys(k); refresh(); reload() }} />
+        )}
+        {reverseKeys && (
+          <div className="w-full rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            <p>{translate(reverseKeys)}</p>
+          </div>
+        )}
+        {reinstated.length > 0 && (
+          <div className="w-full space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            {reinstated.map((w) => <p key={w}>{w}</p>)}
+          </div>
         )}
         <Link
           to={`/grc/${encodeURIComponent(name)}`}
           onClick={onClose}
           className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-600 hover:border-brand-600 hover:text-brand-700"
         >
-          <FileText className="size-4" /> Registration card
-        </Link>
+          <FileText className="size-4" />{translate(" Registration card")}</Link>
       </div>
 
       {/* cancel flow (self-guards to Confirmed) */}
@@ -599,6 +810,61 @@ export default function ReservationDetail({
         <CancelPanel
           row={row}
           reload={() => {
+            refresh()
+            reload()
+          }}
+        />
+      )}
+      {markingNoShow && (
+        <NoShowDialog
+          reservation={name}
+          onClose={() => setMarkingNoShow(false)}
+          onDone={() => {
+            setMarkingNoShow(false)
+            refresh()
+            reload()
+          }}
+        />
+      )}
+      {checkingIn && (
+        <CheckInDialog
+          reservation={name}
+          onClose={() => {
+            setCheckingIn(false)
+            refresh()
+          }}
+          onDone={() => {
+            setCheckingIn(false)
+            refresh()
+            reload()
+          }}
+        />
+      )}
+      {checkingOut && (
+        <CheckOutDialog
+          reservation={name}
+          onClose={() => setCheckingOut(false)}
+          onDone={() => {
+            setCheckingOut(false)
+            refresh()
+            reload()
+          }}
+          onOpenReservation={(resName) => {
+            setCheckingOut(false)
+            onClose()
+            navigate("/", { state: { checkout: resName } })
+          }}
+        />
+      )}
+      {changingGuest && (
+        <ChangeGuestDialog
+          reservation={d.name}
+          guestName={d.guest?.full_name ?? ""}
+          guestPhone={d.guest?.phone}
+          onlineCheckIn={["Submitted", "Verified"].includes(d.precheckin_status ?? "")}
+          onClose={() => setChangingGuest(false)}
+          onDone={() => {
+            setChangingGuest(false)
             refresh()
             reload()
           }}

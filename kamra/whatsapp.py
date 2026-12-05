@@ -31,8 +31,9 @@ import hmac
 import json
 
 import frappe
+from frappe import _
 
-from kamra.authz import require_roles
+from kamra.authz import require_perm
 
 GRAPH_BASE = "https://graph.facebook.com/v19.0"
 
@@ -113,8 +114,16 @@ def send_text(property: str, to: str, body: str, *,
 
 
 def send_template(property: str, to: str, template: str, args: list, *,
-                  guest=None, reservation=None, lang=None) -> dict:
-	"""Template message - the only way WhatsApp lets a business initiate."""
+                  guest=None, reservation=None, lang=None,
+                  marketing: bool = False) -> dict:
+	"""Template message - the only way WhatsApp lets a business initiate.
+
+	marketing=True marks a promotional template (Meta category MARKETING):
+	it goes only to a guest who opted in. Service templates (booking,
+	check-in link, payment) are unaffected."""
+	if marketing and not frappe.db.get_value(
+			"Guest", guest or {"phone": ("in", [to, f"+{to}"])}, "marketing_consent"):
+		return {"sent": False, "reason": "no_marketing_consent"}
 	conn = _conn(property)
 	if not conn:
 		return {"sent": False, "reason": "no_meta_connection"}
@@ -199,6 +208,79 @@ def notify_booking_confirmed(reservation: str) -> dict:
 	return out
 
 
+# charges that are the stay itself, or not money the guest spent: no alert
+NO_ALERT_CHARGES = {"Room", "Meal Plan", "Room Levy", "Extra Guests", "Discount",
+                    "Allowance", "Opening Balance"}
+ROOM_CHARGE_ALERT_GAP = 600  # seconds: at most one alert per bill in this window
+
+
+def queue_room_charge_alert(folio, charge) -> bool:
+	"""After a charge is posted to a guest's bill (restaurant, laundry,
+	minibar, the desk): queue a WhatsApp alert, sent after the posting
+	commits. Off unless the property turns on room_charge_whatsapp and the
+	connection names tpl_room_charge. Skips company and group bills, room
+	nights (the night audit never comes here), zero and negative lines, and
+	stays not in house; at most one alert per bill every 10 minutes (the
+	next one carries the running balance), claimed when the job runs. Never raises: posting a charge
+	must not fail over a message. True when queued."""
+	try:
+		charge = charge if isinstance(charge, dict) else charge.as_dict()
+		if (folio.get("folio_type") or "Guest") not in ("Guest", "Extra") \
+				or charge.get("charge_type") in NO_ALERT_CHARGES \
+				or float(charge.get("amount") or 0) <= 0:
+			return False
+		from kamra.settings import get_setting
+		if not get_setting(folio.property, "room_charge_whatsapp"):
+			return False
+		conn = _conn(folio.property)
+		if not (conn and conn.get("tpl_room_charge")):
+			return False
+		reservation = charge.get("reservation") or folio.get("reservation")
+		if not reservation or frappe.db.get_value(
+				"Reservation", reservation, "status") != "Checked In":
+			return False
+		# the 10-minute throttle is claimed by the job, after the posting
+		# commits: a rolled-back posting never uses up the window
+		frappe.enqueue("kamra.whatsapp.send_room_charge_alert", queue="short",
+		               enqueue_after_commit=True, folio=folio.name,
+		               reservation=reservation,
+		               amount=float(charge.get("total") or 0) or float(charge.get("amount") or 0),
+		               description=charge.get("description") or charge.get("charge_type") or "")
+		return True
+	except Exception:
+		frappe.log_error(title="WhatsApp room charge alert not queued")
+		return False
+
+
+def send_room_charge_alert(folio: str, reservation: str, amount: float,
+                           description: str) -> dict:
+	"""The queued half of queue_room_charge_alert. Template args:
+	    {{1}} guest name  {{2}} amount  {{3}} what and where  {{4}} balance"""
+	cache = frappe.cache()
+	# ponytail: throttle, not batch - a charge inside the window shows up
+	# only in the next alert's balance
+	if not cache.set(cache.make_key(f"kamra_wa_room_charge:{folio}"), 1,
+	                 nx=True, ex=ROOM_CHARGE_ALERT_GAP):
+		return {"sent": False, "reason": "throttled"}
+	f = frappe.db.get_value("Folio", folio, ["property", "guest", "balance"], as_dict=True)
+	res = frappe.db.get_value("Reservation", reservation, ["guest", "guest_name"], as_dict=True)
+	if not (f and res):
+		return {"sent": False, "reason": "gone"}
+	guest = f.guest or res.guest
+	phone = frappe.db.get_value("Guest", guest, "phone") if guest else None
+	if not phone:
+		return {"sent": False, "reason": "guest_has_no_phone"}
+	conn = _conn(f.property)
+	if not (conn and conn.get("tpl_room_charge")):
+		return {"sent": False, "reason": "no_template_configured"}
+	from kamra.localization import money_text
+	return send_template(
+		f.property, phone, conn.tpl_room_charge,
+		[res.guest_name or "Guest", money_text(f.property, amount),
+		 (description or "")[:120], money_text(f.property, f.balance)],
+		guest=guest, reservation=reservation)
+
+
 @frappe.whitelist(methods=["POST"])
 def send_payment_request(reservation: str, amount, note: str = "") -> dict:
 	"""Desk-triggered: ask the guest for an advance/balance over WhatsApp.
@@ -218,10 +300,86 @@ def send_payment_request(reservation: str, amount, note: str = "") -> dict:
 	phone = frappe.db.get_value("Guest", res.guest, "phone")
 	if not phone:
 		frappe.throw("This guest has no phone number on file.")
-	return send_template(
+	link = None if note else _payment_link(res, amount)
+	out = send_template(
 		res.property, phone, conn.tpl_payment_request,
-		[res.guest_name or "Guest", str(amount), note or "at the front desk"],
+		[res.guest_name or "Guest", str(amount), note or link or "at the front desk"],
 		guest=res.guest, reservation=res.name)
+	if link:
+		out["payment_link"] = link
+	return out
+
+
+def _payment_link(res, amount) -> str | None:
+	"""A pay-online link for the guest's open bill, so the message carries
+	it without the desk copying one in. None where the property has no
+	payment gateway (the guest is asked to pay at the desk instead)."""
+	folio = frappe.db.get_value("Folio", {"reservation": res.name, "folio_type": "Guest",
+	                                      "status": "Open"}, "name")
+	if not folio:
+		return None
+	# a test-mode gateway makes a fake link a guest cannot pay
+	if frappe.db.get_value("Payment Gateway Settings",
+	                       {"property": res.property, "enabled": 1}, "test_mode"):
+		return None
+	try:
+		from kamra.payments import create_payment_link
+		return (create_payment_link(folio, amount) or {}).get("url")
+	except frappe.ValidationError:
+		# no gateway here: the guest is asked to pay at the desk
+		frappe.clear_messages()
+		return None
+	except Exception:
+		# the gateway is down: the message still goes, with the desk wording
+		frappe.log_error(title="WhatsApp payment link failed")
+		frappe.clear_messages()
+		return None
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Guest", "handle_guests", scope={"guest": "Guest"})
+def send_marketing(property: str, guest: str, template: str, args=None) -> dict:
+	"""A promotional template to one guest, refused without their consent."""
+	if isinstance(args, str):
+		args = frappe.parse_json(args)
+	phone = frappe.db.get_value("Guest", guest, "phone")
+	if not phone:
+		frappe.throw(_("This guest has no phone number on file."))
+	out = send_template(property, phone, template, args or [], guest=guest, marketing=True)
+	if out.get("reason") == "no_marketing_consent":
+		frappe.throw(_("This guest has not agreed to marketing messages."),
+		             frappe.PermissionError)
+	return out
+
+
+# Whole-message reply keywords and the language to confirm in
+OPT_OUT_WORDS = {"stop": "en", "unsubscribe": "en", "baja": "es", "alto": "es",
+                 "إلغاء": "ar", "الغاء": "ar", "توقف": "ar", "parar": "pt", "sair": "pt"}
+OPT_IN_WORDS = {"start": "en"}
+
+
+def _consent_keyword(conn, number: str, text: str) -> bool:
+	"""STOP-style replies withdraw marketing consent, START grants it. The
+	guest gets one confirmation when it changed. True = it was a keyword."""
+	from kamra.privacy import set_marketing_consent
+
+	word = " ".join(text.split()).strip(".!¡?¿ ").casefold()
+	lang = OPT_IN_WORDS.get(word) or OPT_OUT_WORDS.get(word)
+	if not lang:
+		return False
+	opt_in = word in OPT_IN_WORDS
+	bare = number.lstrip("+")
+	changed = [g for g in frappe.get_all("Guest", pluck="name",
+	                                     filters={"phone": ("in", [bare, f"+{bare}"])})
+	           if set_marketing_consent(g, opt_in, "WhatsApp Keyword", conn.property)]
+	if changed:
+		hotel = frappe.db.get_value("Property", conn.property, "property_name") or conn.property
+		msg = _("You will get offers from {0} on WhatsApp. Reply STOP at any time to opt out.",
+		        lang=lang) if opt_in else _(
+			"You will no longer get offers from {0}. Booking and stay messages continue. "
+			"Reply START to opt in again.", lang=lang)
+		send_text(conn.property, number, msg.format(hotel), guest=changed[0])
+	return True
 
 
 # ---------------------------------------------------------------------------
@@ -320,6 +478,8 @@ def _handle_inbound(value: dict) -> None:
 		_log(conn.property, conn, "Inbound", conn.phone_number, from_number,
 		     "Text", text, guest=guest, reservation=reservation,
 		     status="Received", meta_message_id=msg.get("id"))
+		if _consent_keyword(conn, from_number, text):
+			continue  # an opt-out or opt-in, not a service request
 		if reservation and text:
 			# in-house guest wrote in - put it on the desk's queue
 			frappe.get_doc({
@@ -331,6 +491,7 @@ def _handle_inbound(value: dict) -> None:
 				"category": "Front Desk",
 				"priority": "Medium",
 				"reservation": reservation,
+				"source": "WhatsApp",
 			}).insert(ignore_permissions=True)
 
 
@@ -340,7 +501,7 @@ def _handle_inbound(value: dict) -> None:
 
 
 @frappe.whitelist()
-@require_roles("Front Desk", "Hotel Admin", "Hotel Agent")
+@require_perm("WhatsApp Message", "reply_messages")
 def threads(property: str):
 	"""One row per guest number: who, the last message, when. The desk's
 	inbox - modeled on Frappe CRM's WhatsApp tab, but per hotel."""
@@ -371,7 +532,7 @@ def threads(property: str):
 
 
 @frappe.whitelist()
-@require_roles("Front Desk", "Hotel Admin", "Hotel Agent")
+@require_perm("WhatsApp Message", "reply_messages")
 def thread(property: str, number: str):
 	"""Full conversation with one number, oldest first, plus whether the
 	24-hour session window is open (a guest message in the last day)."""
@@ -394,7 +555,7 @@ def thread(property: str, number: str):
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles("Front Desk", "Hotel Admin", "Hotel Agent")
+@require_perm("WhatsApp Message", "reply_messages")
 def reply(property: str, number: str, text: str):
 	"""Desk reply into the guest's session window."""
 	if not (text or "").strip():

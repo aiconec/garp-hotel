@@ -1,0 +1,14 @@
+{
+  "name": "BizConnect.id Hotel",
+  "short_name": "BizConnect Hotel",
+  "description": "BizConnect.id Hotel - front desk, housekeeping and billing.",
+  "start_url": "/hotel",
+  "scope": "/hotel",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "/assets/kamra/frontend/kamra-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/assets/kamra/frontend/apple-touch-180.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

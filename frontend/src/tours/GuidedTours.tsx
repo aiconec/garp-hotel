@@ -3,8 +3,9 @@ import { useLocation, useNavigate } from "react-router-dom"
 import { Check, Compass, GraduationCap } from "lucide-react"
 import { Button } from "../components/ui/button"
 import { Sheet } from "../components/ui/sheet"
-import { APPS, visibleApps } from "../lib/apps"
+import { APPS, itemVisible, visibleApps } from "../lib/apps"
 import { call } from "../lib/api"
+import type { Can } from "../lib/can"
 import { t as translate, useT } from "../lib/i18n"
 import { toFullPath } from "../lib/routing"
 import { cn } from "../lib/utils"
@@ -45,15 +46,15 @@ function writeCache(user: string, s: TourState) {
 }
 
 /** Tours for the apps and pages this person can open. */
-function availableTours(base: Base, modules?: string[]): Tour[] {
-  const apps = visibleApps(base.roles, modules)
+function availableTours(base: Base, modules?: string[], can: Can = null): Tour[] {
+  const apps = visibleApps(base.roles, modules, can)
   return TOURS.filter((tour) => {
     if (tour.when && !tour.when(base)) return false
     if (!tour.app) return true
     const app = apps.find((a) => a.id === tour.app)
     if (!app) return false
     const item = tour.route ? app.items.find((i) => i.to === tour.route) : undefined
-    return !item?.roles || item.roles.some((r) => base.roles.includes(r))
+    return !item || itemVisible(item, base.roles, can)
   })
 }
 
@@ -65,6 +66,8 @@ interface Offer {
 export default function GuidedTours(props: {
   user: string
   roles: string[]
+  /** Permission types the user holds (whoami); roles are the fallback. */
+  can?: Can
   modules?: string[]
   canBook: boolean
   multiProperty: boolean
@@ -101,18 +104,18 @@ export default function GuidedTours(props: {
       roles: props.roles,
       canBook: props.canBook,
       multiProperty: props.multiProperty,
-      multiApp: visibleApps(props.roles, props.modules).length > 1,
+      multiApp: visibleApps(props.roles, props.modules, props.can ?? null).length > 1,
     }),
-    [props.roles, props.canBook, props.multiProperty, props.modules],
+    [props.roles, props.can, props.canBook, props.multiProperty, props.modules],
   )
   const baseRef = useRef(base)
   baseRef.current = base
   const tours = useMemo(
     () =>
-      availableTours(base, props.modules).filter(
+      availableTours(base, props.modules, props.can ?? null).filter(
         (x) => !props.standalone || (x.standalone && x.route === path),
       ),
-    [base, props.modules, props.standalone, path],
+    [base, props.modules, props.can, props.standalone, path],
   )
   const toursRef = useRef(tours)
   toursRef.current = tours

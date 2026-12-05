@@ -25,3 +25,25 @@ kamra.patches.v38.keep_existing_messages
 kamra.patches.v39.rename_site_config_keys
 kamra.patches.bizconnect.desk_is_home
 kamra.patches.bizconnect.clear_negative_party_counts
+kamra.patches.v39.backfill_company_credit_guest_ledger
+kamra.patches.v40.backfill_charge_ledger
+kamra.patches.v40.apply_city_ledger_payments
+kamra.patches.bizconnect.lock_sold_night_rates
+kamra.patches.v40.lock_confirmed_night_rates
+kamra.patches.v41.move_advances_to_guest_ledger
+kamra.patches.v42.outlet_kot_mode
+kamra.patches.v42.credit_days_use_property_default
+kamra.patches.v42.backfill_city_ledger_due_dates
+kamra.patches.v43.seed_petty_cash_floats
+kamra.patches.v43.backfill_checkin_record
+kamra.patches.v44.grant_mcp_manage_to_connected_users
+kamra.patches.v45.fix_folio_payment_currency
+kamra.patches.v46.ledger_custom_perms_readonly
+kamra.patches.v46.backfill_pos_order_business_date
+kamra.patches.v46.backfill_property_short_code
+kamra.patches.v47.report_duplicate_ota_refs
+kamra.patches.v47.create_floors_from_rooms
+kamra.patches.v47.move_policy_fee_advances_to_guest_ledger
+kamra.patches.v48.date_the_stock_ledger
+kamra.patches.v48.fill_paid_amounts
+kamra.patches.v48.take_tax_out_of_meal_nights #2026-11-28

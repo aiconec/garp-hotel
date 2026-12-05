@@ -5,16 +5,31 @@ import frappe
 from frappe.model.document import Document
 from frappe.utils import add_to_date, get_datetime, now_datetime
 
-# priority -> minutes allowed before the clean is overdue
+# priority -> minutes allowed before the clean is overdue. Defaults - each
+# property sets its own in Settings -> Housekeeping (hk_sla_<priority>).
 HK_SLA_MINUTES = {"Urgent": 20, "High": 45, "Medium": 90, "Low": 180}
+
+
+def sla_minutes(property: str | None, priority: str | None) -> int:
+	from kamra.settings import get_setting
+	p = priority if priority in HK_SLA_MINUTES else "Medium"
+	return int(get_setting(property, f"hk_sla_{p.lower()}", HK_SLA_MINUTES[p]))
 
 
 class HousekeepingTask(Document):
 	def before_insert(self):
+		if self.task_type == "Inspection" and not self.clean_task and self.room:
+			# the clean this inspection checks: its attendant owns the pass
+			# rate (kamra.housekeeping.hk_quality)
+			self.clean_task = frappe.db.get_value(
+				"Housekeeping Task",
+				{"room": self.room, "task_type": ("!=", "Inspection"),
+				 "status": ("in", ("Done", "Verified"))},
+				"name", order_by="modified desc")
 		if not self.due_by:
 			self.due_by = add_to_date(
 				now_datetime(),
-				minutes=HK_SLA_MINUTES.get(self.priority, 90),
+				minutes=sla_minutes(self.property, self.priority),
 			)
 
 	def on_update(self):
@@ -22,9 +37,19 @@ class HousekeepingTask(Document):
 		old_status = previous.status if previous else None
 		if self.status == old_status:
 			return
+		if self.status in ("Done", "Verified") and not self.completed_on:
+			self.db_set("completed_on", now_datetime(), update_modified=False)
+		if (self.status == "Verified" and self.task_type == "Inspection"
+				and not self.inspection_result):
+			self.db_set("inspection_result", "Passed", update_modified=False)
 		# Completed cleans flow back into the room's live status so the
 		# front desk (and any agent checking availability) sees readiness.
-		if self.status == "Done":
+		if self.status == "Done" and self.task_type == "Inspection":
+			# an inspection never sets a room back to plain Clean: it is
+			# passed by Verified (below); a Done here just closes the task
+			if self.due_by and now_datetime() > get_datetime(self.due_by):
+				self.db_set("breached", 1, update_modified=False)
+		elif self.status == "Done":
 			frappe.db.set_value("Room", self.room, "housekeeping_status", "Clean")
 			if self.due_by and now_datetime() > get_datetime(self.due_by):
 				self.db_set("breached", 1, update_modified=False)

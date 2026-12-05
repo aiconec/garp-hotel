@@ -1,12 +1,15 @@
 """Remote MCP over Streamable HTTP, served in-process on the Frappe site.
 
 Claude (and any MCP client) POSTs JSON-RPC to /mcp with a Bearer token
-from mcp_oauth. Unauthenticated calls return 401 plus protected-resource
-metadata so the client can start OAuth.
+from mcp_oauth. Unattended agents that cannot do the browser sign-in send a
+Frappe API key instead (`Authorization: token <api_key>:<api_secret>`).
+Unauthenticated calls return 401 plus protected-resource metadata so the
+client can start OAuth.
 """
 
 from __future__ import annotations
 
+import hmac
 import json
 
 import frappe
@@ -23,6 +26,14 @@ from kamra.mcp_oauth import (
 	protected_resource_doc,
 	protected_resource_url,
 )
+from kamra.mcp_access import (
+	access_refusal,
+	mcp_level,
+	permitted_tools,
+	property_policy,
+	tool_refusal,
+	touch_grant,
+)
 from kamra.mcp_tools import (
 	BY_NAME,
 	INSTRUCTIONS,
@@ -38,7 +49,8 @@ CORS_HEADERS = {
 	"Access-Control-Allow-Origin": "*",
 	"Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
 	"Access-Control-Allow-Headers": (
-		"Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id"
+		"Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id, "
+		"X-Kamra-Property"
 	),
 	"Access-Control-Expose-Headers": "Mcp-Session-Id, WWW-Authenticate",
 }
@@ -63,6 +75,48 @@ def mcp_disabled() -> bool:
 	sets `hotel_mcp_enabled`; `hotel_mcp_disabled` still forces it off.
 	GARP Hotel ships it off: a tenant admin can't switch it on themselves."""
 	return bool(site_conf("mcp_disabled")) or not site_conf("mcp_enabled")
+
+
+def authenticate():
+	"""Recognize Kamra bearer tokens before Frappe rejects unknown OAuth tokens."""
+	request = getattr(frappe.local, "request", None)
+	if not request or request.path != "/mcp" or mcp_disabled():
+		return
+	grant = _bearer(request)
+	if grant and frappe.db.get_value("User", grant.user, "enabled"):
+		frappe.set_user(grant.user)  # nosemgrep: frappe-setuser -- validated Kamra OAuth bearer, scoped to /mcp; Frappe still enforces the user's IP restrictions
+
+
+def after_request(request, response):
+	"""Keep MCP discovery separate from Frappe's site-wide OAuth server."""
+	path = request.path
+	metadata = {
+		"/.well-known/oauth-authorization-server/mcp/oauth": authorization_server_doc,
+		"/.well-known/oauth-protected-resource/mcp": protected_resource_doc,
+	}
+	if (path != "/mcp" and path not in metadata) or response is None or mcp_disabled():
+		return
+	if path in metadata:
+		if request.method == "GET":
+			# Frappe handles /.well-known/* before page renderers. These scoped
+			# RFC 8414/9728 paths belong to Kamra; the root documents stay Frappe's.
+			response.set_data(json.dumps(metadata[path]()))
+			response.status_code = 200
+			response.content_type = "application/json"
+			_apply_cors(response)
+		return
+	if response.status_code not in (401, 403):
+		return
+	challenge = _auth_challenge()
+	response.headers["WWW-Authenticate"] = challenge
+	# Frappe applies these headers after its own set_authenticate_headers().
+	frappe.local.response_headers["WWW-Authenticate"] = challenge
+
+
+def _auth_challenge() -> str:
+	return ('Bearer realm="Kamra", '
+	        f'resource_metadata="{protected_resource_url()}", '
+	        'scope="kamra.mcp"')
 
 
 def dispatch(path: str, request) -> Response:
@@ -128,7 +182,9 @@ def _authorize(method: str, request) -> Response:
 
 
 def _mcp_endpoint(method: str, request) -> Response:
-	grant = _bearer(request)
+	grant, refused = _identity(request)
+	if refused is not None:
+		return refused
 	if method == "DELETE":
 		if not grant:
 			return _unauthorized()
@@ -143,7 +199,14 @@ def _mcp_endpoint(method: str, request) -> Response:
 	if not grant:
 		return _unauthorized()
 
-	frappe.set_user(grant.user)  # nosemgrep: frappe-setuser -- OAuth bearer already validated; impersonate the grant owner for role-filtered MCP tools
+	frappe.set_user(grant.user)  # nosemgrep: frappe-setuser -- OAuth bearer or API key already validated; impersonate its owner for role-filtered MCP tools
+	# MCP roles and the property switches are read on every request, so a
+	# change made by an admin applies to the next call, not the next sign-in
+	refusal = access_refusal(grant.user, grant.property)
+	if refusal:
+		return _forbidden(refusal)
+	if grant.get("via") != "api_key":
+		touch_grant(grant)
 	body = _read_json(request)
 	if body is None:
 		return _rpc_error(None, -32700, "Parse error", 400)
@@ -157,6 +220,16 @@ def _mcp_endpoint(method: str, request) -> Response:
 	return _json(reply)
 
 
+def _identity(request):
+	"""(grant, refusal) for this request. The grant carries who is acting and
+	for which property: an OAuth bearer, or else a Frappe API key. A refusal
+	is a ready response for a valid key that cannot be pinned to a property."""
+	grant = _bearer(request)
+	if grant:
+		return grant, None
+	return _api_key(request)
+
+
 def _bearer(request):
 	header = request.headers.get("Authorization") or ""
 	if not header.lower().startswith("bearer "):
@@ -164,19 +237,67 @@ def _bearer(request):
 	return lookup_access_token(header.split(" ", 1)[1].strip())
 
 
+def _api_key(request):
+	"""A Frappe API key for agents that run unattended - a voice agent on a
+	live call has nobody to click Allow, and OAuth access tokens last an
+	hour. The agent acts as the key's user, with that user's roles, for one
+	property: the one their User Permissions limit them to, or the one named
+	in X-Kamra-Property. It is the same reach the key already has on
+	Frappe's REST API, so it opens nothing new; regenerating the key under
+	Developers revokes it."""
+	header = request.headers.get("Authorization") or ""
+	if not header.lower().startswith("token "):
+		return None, None
+	key, _, secret = header.split(" ", 1)[1].strip().partition(":")
+	user = _key_user(key, secret)
+	if not user:
+		return None, None
+
+	from kamra.authz import restricted_properties
+	allowed = restricted_properties(user)
+	wanted = (request.headers.get("X-Kamra-Property") or "").strip()
+	if wanted:
+		if (allowed is not None and wanted not in allowed) or \
+				not frappe.db.exists("Property", wanted):
+			return None, _forbidden(f"This key cannot act for {wanted}.")
+		prop = wanted
+	elif allowed and len(allowed) == 1:
+		prop = next(iter(allowed))
+	else:
+		return None, _forbidden(
+			"Name the property in the X-Kamra-Property header: this key's "
+			"user is not limited to a single property.")
+	return frappe._dict(user=user, property=prop, via="api_key"), None
+
+
+def _key_user(key: str, secret: str) -> str | None:
+	"""The enabled user this key and secret belong to, or None."""
+	if not key or not secret:
+		return None
+	user = frappe.db.get_value("User", {"api_key": key, "enabled": 1}, "name")
+	if not user:
+		return None
+	from frappe.utils.password import get_decrypted_password
+	stored = get_decrypted_password("User", user, "api_secret",
+	                                raise_exception=False)
+	return user if stored and hmac.compare_digest(stored, secret) else None
+
+
+def _forbidden(message: str) -> Response:
+	return _json({"error": "forbidden", "error_description": message}, 403)
+
+
 def _unauthorized() -> Response:
 	resp = _json(
 		{
 			"error": "invalid_token",
-			"error_description": "Sign in with OAuth to use BizConnect.id Hotel MCP.",
+			"error_description": (
+				"Sign in with OAuth, or send an API key "
+				"(Authorization: token <api_key>:<api_secret>), to use BizConnect.id Hotel MCP."),
 		},
 		401,
 	)
-	resp.headers["WWW-Authenticate"] = (
-		'Bearer realm="Kamra", '
-		f'resource_metadata="{protected_resource_url()}", '
-		'scope="kamra.mcp"'
-	)
+	resp.headers["WWW-Authenticate"] = _auth_challenge()
 	return resp
 
 
@@ -216,7 +337,9 @@ def _dispatch_method(method: str, params: dict, grant) -> dict:
 	if method == "ping":
 		return {}
 	if method == "tools/list":
-		return {"tools": mcp_tool_list(allowed_tools(property=grant.property))}
+		tools = permitted_tools(allowed_tools(property=grant.property),
+		                        mcp_level(grant.user), property_policy(grant.property))
+		return {"tools": mcp_tool_list(tools)}
 	if method == "tools/call":
 		return _tools_call(params, grant)
 	raise ValueError(f"Unknown method: {method}")
@@ -231,14 +354,18 @@ def _tools_call(params: dict, grant) -> dict:
 			"content": [{"type": "text", "text": f"Unknown tool: {name}"}],
 			"isError": True,
 		}
+	refused = tool_refusal(spec, mcp_level(grant.user), property_policy(grant.property))
+	if refused:
+		return {"content": [{"type": "text", "text": refused}], "isError": True}
 	try:
 		result = call_tool(spec, arguments, grant.property)
 		text = frappe.as_json(result)
-		return {
-			"content": [{"type": "text", "text": text}],
-			"structuredContent": json.loads(text) if text not in ("", "null") else result,
-			"isError": False,
-		}
+		out = {"content": [{"type": "text", "text": text}], "isError": False}
+		# MCP requires structuredContent to be an object; list or scalar results
+		# (find_reservations, None) only go in the text block.
+		if isinstance(result, dict):
+			out["structuredContent"] = json.loads(text)
+		return out
 	except Exception as exc:
 		msg = str(exc)[:800]
 		return {

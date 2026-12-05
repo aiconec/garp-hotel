@@ -1,10 +1,11 @@
 /*  Currency and tax vocabulary, from the property's localization pack. Loaded
-    once per session; defaults are Indonesian until it resolves.
+    once per session; neutral defaults (no symbol, plain "Tax") until it resolves.
     The last resolved locale is kept in localStorage so screens render with
     the right symbol immediately on reload, before the network answers. */
 
 import { useEffect, useState } from "react"
 import { call, getCurrentProperty } from "./api"
+import { adoptGuestLanguage, applyEnabledLanguages } from "./dir"
 
 interface Locale {
   currency_symbol: string
@@ -15,8 +16,15 @@ interface Locale {
   tax_rates: number[]
   /** ID documents this country's desk records (pack ID_TYPES). */
   id_types: string[]
+  /** A help line per ID type, e.g. which copy of a national ID is fine. */
+  id_type_hints: Record<string, string>
   /** Ways to pay the desk offers - always canonical Folio Payment modes. */
   payment_modes: string[]
+  /** The pack's own instant / wallet modes; the till keeps
+   *  them in their own bucket (system_upi). Empty where there are none. */
+  instant_payment_modes: string[]
+  /** What an outlet bill settles with: Cash, Card and the instant modes. */
+  outlet_payment_modes: string[]
   default_nationality: string
   /** Under this age an occupant is a minor: name and age only. */
   adult_age: number
@@ -26,6 +34,14 @@ interface Locale {
   /** Country integrations this property has - India: Razorpay/Cashfree,
    *  GSTR-1, Kamra Verify; Indonesia: Xendit/Midtrans, PB1 recap, APOA. Off until the pack resolves. */
   integrations: Integrations
+  /** The rate the server puts on any food & beverage charge, whatever the
+   *  caller picked, and the words that make a charge F&B. */
+  fnb_tax_rate?: number
+  fnb_charge_words?: string[]
+  /** Off for a dry property: alcohol fields and labels are hidden. */
+  sells_alcohol?: boolean
+  /** the levy's name where staff choose it on an extra */
+  levy_choice?: string | null
 }
 
 export interface Integrations {
@@ -37,17 +53,19 @@ export interface Integrations {
   verify_guest_id: boolean
 }
 
-// GARP Hotel: Indonesian defaults until the property's pack answers
 let cache: Locale = {
-  currency_symbol: "Rp",
-  locale: "id-ID",
-  currency: "IDR",
-  tax_label: "PB1",
-  tax_id_label: "NPWP",
-  tax_rates: [0, 10, 11, 12],
-  id_types: ["Passport", "National ID", "Driving License", "Other"],
-  payment_modes: ["Cash", "Card", "Bank Transfer"],
-  default_nationality: "Indonesian",
+  currency_symbol: "",
+  locale: "en",
+  currency: "",
+  tax_label: "Tax",
+  tax_id_label: "Tax ID",
+  tax_rates: [],
+  id_types: [],
+  payment_modes: [],
+  instant_payment_modes: [],
+  outlet_payment_modes: [],
+  id_type_hints: {},
+  default_nationality: "",
   adult_age: 18,
   minor_ids: "foreign",
   integrations: {
@@ -63,9 +81,9 @@ const listeners = new Set<() => void>()
 
 try {
   const saved = JSON.parse(localStorage.getItem("kamra_locale") || "")
-  if (saved && saved.currency_symbol) cache = { ...cache, ...saved }
+  if (saved && saved.currency) cache = { ...cache, ...saved }
 } catch {
-  /* first run - Indonesian defaults until the pack resolves */
+  /* first run - neutral defaults until the pack resolves */
 }
 
 function remember() {
@@ -90,27 +108,65 @@ export function loadLocale(): Promise<Locale> {
 }
 
 /** Public pages carry `ui_locale` in their payload - adopt it directly. */
-export function adoptUiLocale(ui?: { currency_symbol?: string; locale?: string } | null) {
+export function adoptUiLocale(ui?: {
+  currency_symbol?: string
+  locale?: string
+  currency?: string
+  default_language?: string | null
+  enabled_languages?: string[] | null
+} | null) {
   if (!ui) return
+  if (Array.isArray(ui.enabled_languages)) applyEnabledLanguages(ui.enabled_languages)
+  // guest pages only: the hotel's booking engine language, unless the guest picked one
+  adoptGuestLanguage(ui.default_language)
   cache = {
     ...cache,
     // "" is a valid symbol (generic pack shows bare numbers)
     currency_symbol: ui.currency_symbol ?? cache.currency_symbol,
     locale: ui.locale || cache.locale,
+    currency: ui.currency || cache.currency,
   }
   remember()
 }
 
 export const locale = () => cache
-/** The property's currency symbol, e.g. "Rp" or "RM". */
+/** False on a dry property (Settings → Property): hide every alcohol field. */
+export const sellsAlcohol = () => cache.sells_alcohol !== false
+/** The property's currency symbol, e.g. "₹" or "Rp". */
 export const cur = () => cache.currency_symbol
 /** The number-formatting locale, e.g. "en-IN" (lakhs) or "id-ID". */
 export const moneyLocale = () => cache.locale
-export const fmtMoney = (n: unknown) =>
-  cache.currency_symbol +
-  Number(n ?? 0).toLocaleString(cache.locale, { maximumFractionDigits: 2 })
+/** The currency's minor-unit digits (2 for INR/USD, 0 for JPY), 2 until
+ *  the pack resolves or for a code Intl does not know. */
+export function moneyDigits(currency = cache.currency) {
+  try {
+    if (currency)
+      return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
+        .maximumFractionDigits ?? 2
+  } catch {
+    /* unknown currency code */
+  }
+  return 2
+}
+/** An amount with the currency's normal decimals, always the same count
+ *  (2,27,255.40, never 2,27,255.4), so a column of figures lines up. Pass the
+ *  currency code of an amount that is not in the property's own currency (a stay
+ *  at another property on a trip): its decimals are used, not the property's. */
+export const fmtAmount = (n: unknown, currency?: string | null) => {
+  const d = moneyDigits(currency || undefined)
+  return Number(n ?? 0).toLocaleString(cache.locale, { minimumFractionDigits: d, maximumFractionDigits: d })
+}
+/** fmtAmount with the currency symbol in front. */
+export const fmtMoney = (n: unknown) => cache.currency_symbol + fmtAmount(n)
 export const taxRates = () => cache.tax_rates
 export const taxLabel = () => cache.tax_label
+/** False where the hotel charges no tax: its only rate is 0% (a country
+ *  without hotel tax). Forms then hide the tax picker; documents hide tax
+ *  whenever none of their lines is taxed. */
+export const chargesTax = () =>
+  !(cache.tax_rates.length === 1 && Number(cache.tax_rates[0]) === 0)
+/** Heading for the till's instant-mode bucket, "" where the country has none. */
+export const instantLabel = () => (cache.instant_payment_modes ?? []).join(" / ")
 
 /** The property's locale, re-rendering when the country pack resolves. */
 export function useLocale(): Locale {

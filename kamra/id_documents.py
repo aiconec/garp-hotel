@@ -217,14 +217,15 @@ ID_VIEWER_ROLES = ("Front Desk", "Hotel Agent", "Hotel Admin", "System Manager")
 
 # where scans hang: the fields they fill, and the names this module and the
 # desk give them (id-<booking>.jpg, occupant-id-<booking>-<n>.jpg on a booking;
-# id-<guest>.jpg, address-<guest>.jpg on a profile)
+# id-<guest>.jpg, address-<guest>.jpg, visa-<guest>.jpg on a profile - see
+# kamra.guest_documents.GUEST_FILES)
 _SCAN_FIELDS = {
 	"Reservation": ("id_document", "id_file"),
-	"Guest": ("id_file", "address_proof_file"),
+	"Guest": ("id_file", "address_proof_file", "visa_file"),
 }
 _SCAN_PREFIXES = {
 	"Reservation": ("id-", "occupant-id-"),
-	"Guest": ("id-", "address-"),
+	"Guest": ("id-", "address-", "visa-"),
 }
 
 

@@ -54,9 +54,9 @@ export const TOURS: Tour[] = [
         when: (c) => c.multiProperty,
       },
       {
-        at: "booking-buttons",
+        at: "new-booking",
         title: "Book a room",
-        body: "**New booking** takes a reservation for any date. For a guest at the desk now, **Walk-in** books, checks in and takes payment in one go; it's also a switch inside the booking form.",
+        body: "**New booking** takes a reservation for any date. For a guest at the desk now, switch the form to **Walk-in**: it books, checks in and takes payment in one go.",
         side: "bottom",
         align: "end",
         when: (c) => c.canBook,
@@ -64,7 +64,7 @@ export const TOURS: Tour[] = [
       {
         at: "account",
         title: "Your account",
-        body: "Sign out from here. The moon beside it switches between light and dark mode.",
+        body: "Switch between light and dark mode, change your password or sign out from here. The globe beside it changes the language.",
         side: "bottom",
         align: "end",
       },
@@ -101,7 +101,7 @@ export const TOURS: Tour[] = [
       {
         at: "today-kpis",
         title: "The day in numbers",
-        body: "Arrivals, departures, guests in house, occupancy and today's revenue. They refresh every 30 seconds.",
+        body: "Arrivals, departures, guests in house, occupancy and today's revenue. They refresh every minute while the page is open.",
       },
       {
         at: "today-arrivals",
@@ -118,7 +118,7 @@ export const TOURS: Tour[] = [
       {
         at: "today-rooms",
         title: "Room board",
-        body: "Every room, coloured by housekeeping status. Tap a room to mark it clean or dirty, open the guest's registration or see cleaning photos.",
+        body: "Every room by floor, coloured by housekeeping status. Click a room to change its status, check a guest in or out, or open the bill. The camera shows the latest cleaning photos.",
         side: "left",
       },
       {
@@ -217,8 +217,8 @@ export const TOURS: Tour[] = [
       },
       {
         at: "checkin-ready",
-        title: "Registration checklist",
-        body: "A tick for what is on file: online check-in, ID, address proof, phone and email. Check-in is never blocked, but the register wants the ID before the night audit. **Open GRC** prints the registration card.",
+        title: "Check-in, step by step",
+        body: "Your property's check-in steps: guest and IDs, who pays, the room, the deposit, the registration card, keys and stay info. A tick marks a step that is done; click a step to jump to it. Only the room is required, so **Skip** leaves the rest for later.",
         optional: true,
         noBack: true,
       },
@@ -231,7 +231,7 @@ export const TOURS: Tour[] = [
       {
         at: "checkin-confirm",
         title: "Hand over the room",
-        body: "**Check in** hands over the room and opens the guest's bill. The form stays open after the tour, so finish or cancel it.",
+        body: "**Done, continue** moves to the next step. On the last one, **Check in** hands over the room and opens the guest's bill. The form stays open after the tour, so finish or close it.",
         side: "top",
         optional: true,
       },
@@ -520,7 +520,7 @@ export const TOURS: Tour[] = [
     id: "restaurant-pos",
     version: 1,
     title: "Restaurant POS",
-    summary: "Tables, the menu, the bill and settling, plus the shortcut keys.",
+    summary: "Tables, the menu, the bill and settling, plus the More menu and shortcut keys.",
     app: "fnb",
     route: "/pos",
     minutes: 2,
@@ -561,8 +561,8 @@ export const TOURS: Tour[] = [
       },
       {
         at: "pos-keys",
-        title: "Shortcut keys",
-        body: "`F2` new bill, `F4` settle, `F5` hold, `F6` send the KOT. Focus mode hides the hotel menus on a dedicated till.",
+        title: "More: bills, printer and keys",
+        body: "**More** lists the open bills and the order history, switches the KOT printer, and turns on focus mode (hides the hotel menus on a dedicated till) or full screen. Shortcut keys: `F2` new bill, `F3` next open bill, `F4` settle, `F5` hold, `F6` send the KOT.",
         side: "bottom",
         align: "end",
       },
