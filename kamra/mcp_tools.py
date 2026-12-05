@@ -2597,10 +2597,12 @@ TOOLS: tuple[ToolSpec, ...] = (
 	_t(
 		"guest_hold_booking",
 		"guest_booking.hold",
-		"""Book the stay for the guest (name, phone and email required: the booking code is
-		sent to the email). If nothing is due now the
-		hotel confirms it at once; otherwise it is held until hold_expires_on - send
-		guest_payment_link before then. Pass an idempotency_key so a retry can't book twice.""",
+		"""Book the stay for the guest (name, phone and email required). If nothing is due
+		now it is Held until the guest confirms it with the 6-digit code emailed to them
+		(awaiting_guest_code): ask the guest for the code and pass it to
+		guest_confirm_booking. If an advance is due it is held until hold_expires_on -
+		send guest_payment_link before then. Pass an idempotency_key so a retry can't
+		book twice.""",
 		{
 			"room_type": _p("string"),
 			"check_in_date": _p("string", format="date"),
@@ -2637,8 +2639,11 @@ TOOLS: tuple[ToolSpec, ...] = (
 	_t(
 		"guest_confirm_booking",
 		"guest_booking.confirm",
-		"""Confirm a held booking - refused until the advance is paid (or nothing was due).""",
-		{"reservation": _p("string")},
+		"""Confirm a held booking - refused until the advance is paid. A booking with
+		nothing due (awaiting_guest_code) needs `code`: the 6-digit code emailed to the
+		guest, as the guest reads it out. A wrong code counts against the code's attempt
+		limit; never guess one.""",
+		{"reservation": _p("string"), "code": _p("string")},
 		required=("reservation",),
 		mutating=True,
 		group="Channels",

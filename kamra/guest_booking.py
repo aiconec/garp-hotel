@@ -6,12 +6,16 @@ run the booking engine's own code (kamra.public_api), so availability,
 prices and the payment policy are the property's, never the model's:
 
 - search: what is free for the dates, with real quoted totals per plan;
-- hold: a Website booking. With nothing due now (pay at the hotel) the
-  property's policy confirms it at once; with an advance due it is Pending
-  Payment until hold_expires_on, after which the hold job releases it;
+- hold: a Website booking. With an advance due it is Pending Payment until
+  hold_expires_on, after which the hold job releases it. With nothing due
+  now (pay at the hotel) it is Held until the guest gives the code the
+  booking engine emailed them (BizConnect.id Hotel V6) - the AI channel
+  does not skip that check;
 - payment link: the advance still due, through the property's gateway.
   Paid, the gateway webhook confirms the booking (payments.settle_payment_link);
-- confirm: confirms only when the policy is met (paid, or nothing due);
+- confirm: confirms only when the policy is met - the advance is paid, or
+  nothing is due and the guest's emailed code is right (the website's own
+  check, public_api.confirm_booking, with its attempt limit);
 - status: where the booking stands.
 
 A key sees only the bookings it made itself (its hold is on the Agent
@@ -52,6 +56,13 @@ def _own_booking(reservation: str):
 	return frappe.get_doc("Reservation", reservation)
 
 
+def _awaiting_code(res) -> bool:
+	"""Held for the code the booking engine emailed the guest (V6): only
+	that code confirms it."""
+	from kamra.public_api import _code_key
+	return res.status == "Held" and bool(frappe.cache.get_value(_code_key(res.name)))
+
+
 def _status(res) -> dict:
 	"""Only the guest's own booking: dates, room type, money, state."""
 	from kamra.pricing import advance_amount
@@ -60,6 +71,7 @@ def _status(res) -> dict:
 	return {
 		"reservation": res.name, "status": res.status,
 		"confirmed": res.status == "Confirmed",
+		"awaiting_guest_code": _awaiting_code(res),
 		"room_type": res.room_type, "check_in_date": str(res.check_in_date),
 		"check_out_date": str(res.check_out_date),
 		"amount_after_tax": float(res.amount_after_tax or 0),
@@ -91,9 +103,11 @@ def hold(property: str, room_type: str, check_in_date: str, check_out_date: str,
          children: int = 0, child_ages=None, meal_plan: str = "",
          special_requests: str = "", voucher_code: str = "",
          idempotency_key: str = ""):
-	"""Book the stay for the guest. Pay-at-hotel properties confirm it at
-	once; with an advance due it is held (Pending Payment) until
-	hold_expires_on - send the payment link before then."""
+	"""Book the stay for the guest. With an advance due it is held (Pending
+	Payment) until hold_expires_on - send the payment link before then. With
+	nothing due now (pay at the hotel) it is Held until the guest confirms it
+	with the code emailed to them (awaiting_guest_code): ask the guest for
+	it and pass it to confirm."""
 	_throttle("hold")
 	from kamra.public_api import book
 	# the booking engine's own writer, without its per-IP web limit (every
@@ -134,9 +148,10 @@ def payment_link(reservation: str):
 
 @frappe.whitelist(methods=["POST"])
 @require_roles(ROLE)
-def confirm(reservation: str):
+def confirm(reservation: str, code: str = ""):
 	"""Confirm the booking - only once the property's policy is met: the
-	advance is paid, or nothing was due now. Never on the model's say-so."""
+	advance is paid, or nothing was due now and `code` is the code the
+	booking engine emailed the guest. Never on the model's say-so."""
 	_throttle("read")
 	res = _own_booking(reservation)
 	if res.status == "Confirmed":
@@ -145,6 +160,20 @@ def confirm(reservation: str):
 		frappe.throw(_("This booking is {0}.").format(_(res.status).lower()))
 	if _status(res)["still_due_now"] > 0:
 		frappe.throw(_("The advance isn't paid yet - send the payment link."))
+	if res.status == "Held":
+		# BizConnect.id Hotel (V6): a booking with nothing to pay online is
+		# Held until the guest proves the email with the code sent there. The
+		# AI channel takes that code through the website's own check, so a
+		# wrong code counts against the same attempt limit
+		if not (code or "").strip():
+			frappe.throw(_("The guest confirms this booking with the 6-digit code sent to "
+			               "their email. Ask the guest for the code, then confirm again "
+			               "with it."))
+		from kamra.public_api import confirm_booking
+		# without its per-IP web limit (every MCP call comes from one server):
+		# the code's own attempt limit and _throttle hold instead
+		confirm_booking.__wrapped__(res.name, code)
+		return _status(frappe.get_doc("Reservation", res.name))
 	from kamra.api import _confirm_status
 	_confirm_status(res)
 	return _status(res)

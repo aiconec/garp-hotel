@@ -12186,7 +12186,7 @@ def t_service_account_scope():
 		"revoked key still reaches its scope"
 
 
-@check("AI guest booking: guest scope only, own bookings only, holds expire, confirm needs the advance (#228)")
+@check("AI guest booking: guest scope only, own bookings only, holds expire, confirm needs the advance or the guest's emailed code (#228)")
 @books_far_ahead
 def t_ai_guest_booking():
 	from frappe.utils import add_to_date, now_datetime
@@ -12249,15 +12249,33 @@ def t_ai_guest_booking():
 	                    add_to_date(now_datetime(), minutes=-5))
 	expire_holds()
 	assert frappe.db.get_value("Reservation", second["reservation"], "status") == "Cancelled"
-	# pay at the hotel: the property's policy confirms at once
+	# pay at the hotel - GARP Hotel V6: Held until the guest gives the code
+	# emailed to them; the AI channel takes it through the website's own
+	# check (public_api.confirm_booking) and its attempt limit
+	from unittest.mock import patch
+
+	from kamra.public_api import _code_key
 	frappe.db.set_value("Property", P, "booking_payment_mode", "Pay at hotel")
 	frappe.clear_document_cache("Property", P)
 	frappe.set_user(a["user"])  # nosemgrep: frappe-setuser -- acting as the key under test
 	try:
-		now = gb.hold(P, RT, "2031-06-14", "2031-06-15", "Eval AI Guest 3",
-		              "+919812302283", email="ai.guest3@example.com", adults=1)
-		assert now["confirmed"] and now["still_due_now"] == 0, now
+		with patch("frappe.sendmail"), \
+				patch("kamra.public_api.secrets.randbelow", return_value=424242):
+			now = gb.hold(P, RT, "2031-06-14", "2031-06-15", "Eval AI Guest 3",
+			              "+919812302283", email="ai.guest3@example.com", adults=1)
+		assert now["status"] == "Held" and now["awaiting_guest_code"], now
+		assert not now["confirmed"] and now["still_due_now"] == 0, now
 		_refused(gb.payment_link, now["reservation"], contains="Nothing is due")
+		# no code: refused, the model can't confirm on its own say-so
+		_refused(gb.confirm, now["reservation"], contains="code sent to their email")
+		# a wrong code: refused and counted against the code's attempt limit
+		_refused(gb.confirm, now["reservation"], "000000", contains="isn't right")
+		tries = frappe.cache.get_value(_code_key(now["reservation"]))["tries"]
+		assert tries == 1, tries
+		assert gb.status(now["reservation"])["status"] == "Held"
+		# the code the guest reads out: Confirmed
+		done = gb.confirm(now["reservation"], "424242")
+		assert done["status"] == "Confirmed" and not done["awaiting_guest_code"], done
 	finally:
 		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- back to the console user
 	for acct in (a, b):

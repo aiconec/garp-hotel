@@ -45,12 +45,18 @@ booking engine itself, so availability, prices and the payment policy are
 the hotel's, never the model's:
 
 1. `guest_search_stay`: what is free, with the real total per meal plan and what is due now.
-2. `guest_hold_booking`: books it. With nothing due now (Pay at hotel) the
-   booking is confirmed at once. With an advance due it is **Pending
+2. `guest_hold_booking`: books it (name, phone and email required). With
+   nothing due now (Pay at hotel) the booking is **Held** until the guest
+   confirms it with the 6-digit code emailed to them
+   (`awaiting_guest_code`). With an advance due it is **Pending
    Payment** until `hold_expires_on` (the property's hold minutes); an
    unpaid hold is released by the hold job.
 3. `guest_payment_link`: the advance still due, through the property's gateway. Paying it confirms the booking.
-4. `guest_confirm_booking`: refused until the advance is paid. `guest_booking_status` shows where it stands.
+4. `guest_confirm_booking`: refused until the advance is paid. A booking
+   that waits for the guest's code needs `code`, the code the guest reads
+   out from the email. It goes through the booking page's own check: a
+   wrong code is refused and counts against the code's attempt limit.
+   `guest_booking_status` shows where it stands.
 
 A key sees only the bookings it made itself, and is throttled per hour
 (searches 120, holds 20, payment links 30). The tools appear only where the

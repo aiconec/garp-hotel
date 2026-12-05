@@ -14854,7 +14854,7 @@
         "kamra.guest_booking.hold"
        ]
       },
-      "description": "Book the stay for the guest. Pay-at-hotel properties confirm it at\nonce; with an advance due it is held (Pending Payment) until\nhold_expires_on - send the payment link before then.",
+      "description": "Book the stay for the guest. With an advance due it is held (Pending\nPayment) until hold_expires_on - send the payment link before then. With\nnothing due now (pay at the hotel) it is Held until the guest confirms it\nwith the code emailed to them (awaiting_guest_code): ask the guest for\nit and pass it to confirm.",
       "body": {
        "mode": "raw",
        "raw": "{\n  \"property\": \"Your Property\",\n  \"room_type\": \"Your Property-DLX\",\n  \"check_in_date\": \"2026-08-01\",\n  \"check_out_date\": \"2026-08-03\",\n  \"guest_name\": \"A. Guest\",\n  \"phone\": \"+91 90000 00000\",\n  \"email\": \"guest@example.com\",\n  \"adults\": 2,\n  \"children\": 0,\n  \"meal_plan\": \"\",\n  \"special_requests\": \"\",\n  \"voucher_code\": \"\",\n  \"idempotency_key\": \"\"\n}",
@@ -14928,10 +14928,10 @@
         "kamra.guest_booking.confirm"
        ]
       },
-      "description": "Confirm the booking - only once the property's policy is met: the\nadvance is paid, or nothing was due now. Never on the model's say-so.",
+      "description": "Confirm the booking - only once the property's policy is met: the\nadvance is paid, or nothing was due now and `code` is the code the\nbooking engine emailed the guest. Never on the model's say-so.",
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"reservation\": \"RES-2026-00001\"\n}",
+       "raw": "{\n  \"reservation\": \"RES-2026-00001\",\n  \"code\": \"\"\n}",
        "options": {
         "raw": {
          "language": "json"

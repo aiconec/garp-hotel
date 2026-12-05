@@ -6120,9 +6120,11 @@ meal plan and what is due now under the property's payment policy.
 
 **POST**
 
-Book the stay for the guest. Pay-at-hotel properties confirm it at
-once; with an advance due it is held (Pending Payment) until
-hold_expires_on - send the payment link before then.
+Book the stay for the guest. With an advance due it is held (Pending
+Payment) until hold_expires_on - send the payment link before then. With
+nothing due now (pay at the hotel) it is Held until the guest confirms it
+with the code emailed to them (awaiting_guest_code): ask the guest for
+it and pass it to confirm.
 
 | Param | Required | Default |
 | --- | --- | --- |
@@ -6156,11 +6158,13 @@ A payment link for the advance still due on this booking.
 **POST**
 
 Confirm the booking - only once the property's policy is met: the
-advance is paid, or nothing was due now. Never on the model's say-so.
+advance is paid, or nothing was due now and `code` is the code the
+booking engine emailed the guest. Never on the model's say-so.
 
 | Param | Required | Default |
 | --- | --- | --- |
 | `reservation` | yes |  |
+| `code` | no | `''` |
 
 ### `kamra.guest_booking.status`
 
