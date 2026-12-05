@@ -68,15 +68,18 @@ def check_hooks() -> None:
 		fail("hooks.app_name is not kamra")
 	if ns.get("required_apps") != ["payments"]:
 		fail(f"required_apps expected ['payments'], got {ns.get('required_apps')}")
+	# BizConnect.id Hotel launches the SPA at /hotel; /kamra stays routed so
+	# old links and bookmarks keep working
 	screen = ns.get("add_to_apps_screen") or []
-	if not screen or screen[0].get("route") != "/kamra":
-		fail("add_to_apps_screen missing /kamra route")
+	if not screen or screen[0].get("route") != "/hotel":
+		fail("add_to_apps_screen missing /hotel route")
 	rules = str(ns.get("website_route_rules"))
-	if "/kamra/<path:app_path>" not in rules:
-		fail("/kamra SPA route rule missing")
+	for rule in ("/hotel/<path:app_path>", "/kamra/<path:app_path>"):
+		if rule not in rules:
+			fail(f"{rule} SPA route rule missing")
 	if ns.get("app_license") != "apache-2.0":
 		fail("app_license is not apache-2.0")
-	ok("hooks.py: payments, /kamra launcher, SPA route, Apache-2.0")
+	ok("hooks.py: payments, /hotel launcher, SPA routes, Apache-2.0")
 
 
 def check_shipped_spa() -> None:

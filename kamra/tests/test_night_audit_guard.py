@@ -26,7 +26,7 @@ TODAY = "2026-03-10"
 
 class TestNightAuditCalendarGuard(unittest.TestCase):
 	def setUp(self):
-		frappe.set_user("Administrator")
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- test setup
 		# run_night_audit commits; keep everything inside this test's transaction
 		self._commit = patch("frappe.db.commit")
 		self._commit.start()
@@ -107,12 +107,12 @@ class TestNightAuditCalendarGuard(unittest.TestCase):
 			frappe.get_doc({"doctype": "User", "email": desk, "first_name": "Desk",
 			                "send_welcome_email": 0,
 			                "roles": [{"role": "Front Desk"}]}).insert(ignore_permissions=True)
-		frappe.set_user(desk)
+		frappe.set_user(desk)  # nosemgrep: frappe-setuser -- acting as the desk user
 		try:
 			with self.assertRaises(frappe.ValidationError):
 				api.run_night_audit(PROPERTY, business_date=add_days(TODAY, -5))
 		finally:
-			frappe.set_user("Administrator")
+			frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- test teardown
 		self.assertFalse(frappe.db.exists(
 			"Night Audit Run", {"property": PROPERTY,
 			                    "business_date": add_days(TODAY, -5)}))
