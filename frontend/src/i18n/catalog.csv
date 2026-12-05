@@ -929,7 +929,7 @@ All order types,All order types,كل أنواع الطلبات,Todos los tipos d
 All orders,All orders,كل الطلبات,Todos los pedidos,Todos os pedidos,全部订单,screens/POS.tsx; screens/pos/PosSidePanel.tsx,,translated
 All outlets,All outlets,كل المنافذ,Todos los puntos de venta,Todos os pontos de venda,全部营业点,screens/Kitchen.tsx; screens/StockSummary.tsx,,translated
 All payment modes,All payment modes,كل طرق الدفع,Todos los medios de pago,Todas as formas de pagamento,全部支付方式,screens/pos/OrderHistory.tsx,,translated
-All POS,All POS,,,,,screens/CashierTill.tsx,,needs_translation
+All POS,All POS,كل نقاط البيع,,,,screens/CashierBoard.tsx; screens/CashierTill.tsx,,needs_translation
 All properties,All properties,كل العقارات,Todos los alojamientos,Todas as propriedades,全部酒店,screens/Dashboard.tsx; screens/PublicListing.tsx; screens/settings/AccessPages.tsx,,translated
 "All properties, including ones added later","All properties, including ones added later",كل العقارات، بما فيها التي تُضاف لاحقًا,"Todos los alojamientos, incluidos los que se agreguen después","Todas as propriedades, incluindo aquelas adicionadas posteriormente",全部酒店，含后续新增,screens/settings/AccessPages.tsx,,translated
 "All properties, today","All properties, today",كل العقارات، اليوم,"Todos los alojamientos, hoy","Todas as propriedades, hoje",全部酒店，今日,screens/Owner.tsx,,translated
@@ -947,7 +947,7 @@ all stations,all stations,كل المحطات,todas las estaciones,todas as esta
 All stations,All stations,كل المحطات,Todas las estaciones,Todas as estações,全部出品档口,screens/KitchenPrinters.tsx,,translated
 All statuses,All statuses,كل الحالات,Todos los estados,Todos os status,全部状态,screens/Banquet.tsx; screens/BanquetDiary.tsx,,translated
 All tasks,All tasks,كل المهام,Todas las tareas,Todas as tarefas,全部任务,screens/Assistant.tsx,,translated
-All tills,All tills,كل الصناديق,Todas las cajas,Todos os caixas,全部钱箱,screens/CashierBoard.tsx,,translated
+All tills,All tills,كل الصناديق,Todas las cajas,Todos os caixas,全部钱箱,,,translated
 All Tills,All Tills,كل الصناديق,Todas las cajas,Todos os caixas,全部钱箱,,,translated
 All types (upgrade),All types (upgrade),كل الأنواع (ترقية),Todos los tipos (mejora de categoría),Todos os tipos (atualização),全部类型（升级）,components/RoomChangeDialog.tsx,,translated
 All under ,All under ,الكل ضمن ,Todos bajo ,Tudo em ,全部低于 ,screens/Developers.tsx,,translated
@@ -2211,7 +2211,8 @@ Day ends,Day ends,نهاية اليوم,Fin del día,O dia termina,营业日结�
 Day rental,Day rental,إيجار يومي,Alquiler por día,Aluguel diário,日租房,,,translated
 Day rental {v0},Day rental {v0},إيجار يومي {v0},Alquiler por día {v0},Aluguel diário {v0},日租房 {v0},,v0,translated
 Day starts,Day starts,بداية اليوم,Inicio del día,O dia começa,营业日开始,,,translated
-Day totals by cashier. Sessions open on My Till - guest money posts from Front Desk and POS. Click a row for that till's breakdown.,Day totals by cashier. Sessions open on My Till - guest money posts from Front Desk and POS. Click a row for that till's breakdown.,إجماليات اليوم حسب أمين الصندوق. تُفتح الجلسات من صندوقي، وتُرحَّل أموال الضيوف من الاستقبال وPOS. انقر على صف لعرض تفاصيل ذلك الصندوق.,Totales diarios por cajero. Las sesiones se abren en «Mi caja»; los pagos de huéspedes se registran desde Recepción y POS. Haga clic en una fila para ver el detalle de la caja correspondiente.,Totais diários por operador. Sessões abertas no Meu Caixa - pagamentos de hóspedes lançados na Recepção e no PDV. Clique em uma linha para ver o detalhamento do caixa.,按收银员统计当日合计。班次在「我的钱箱」开启 - 宾客款项由前台与餐饮收银入账。点击行查看该钱箱明细。,screens/CashierShiftReport.tsx,,translated
+Day totals by cashier. Sessions open on My Till - guest money posts from Front Desk and POS. Click a row for that till's breakdown.,Day totals by cashier. Sessions open on My Till - guest money posts from Front Desk and POS. Click a row for that till's breakdown.,إجماليات اليوم حسب أمين الصندوق. تُفتح الجلسات من صندوقي، وتُرحَّل أموال الضيوف من الاستقبال وPOS. انقر على صف لعرض تفاصيل ذلك الصندوق.,Totales diarios por cajero. Las sesiones se abren en «Mi caja»; los pagos de huéspedes se registran desde Recepción y POS. Haga clic en una fila para ver el detalle de la caja correspondiente.,Totais diários por operador. Sessões abertas no Meu Caixa - pagamentos de hóspedes lançados na Recepção e no PDV. Clique em uma linha para ver o detalhamento do caixa.,按收银员统计当日合计。班次在「我的钱箱」开启 - 宾客款项由前台与餐饮收银入账。点击行查看该钱箱明细。,,,translated
+Day totals by cashier. Sessions open under Finance → POS - guest money posts from Front Desk and Restaurant POS. Click a row for that till's breakdown.,Day totals by cashier. Sessions open under Finance → POS - guest money posts from Front Desk and Restaurant POS. Click a row for that till's breakdown.,إجماليات اليوم حسب أمين الصندوق. تُفتح الجلسات تحت المالية ← نقطة البيع، وتُرحَّل أموال الضيوف من الاستقبال ونقطة بيع المطعم. انقر على صف لعرض تفاصيل ذلك الصندوق.,,,,screens/CashierShiftReport.tsx,,needs_translation
 Day use,Day use,استخدام نهاري,Uso diurno,Uso diurno,钟点房,components/BookingDialog.tsx; screens/HousekeepingBoard.tsx,,translated
 Day use · out {time},Day use · out {time},استخدام نهاري · مغادرة {time},Uso diurno · salida: {time},Uso diurno · fora {time},钟点房 · {time} 离店,screens/HousekeepingBoard.tsx,time,translated
 Day use {from}-{to},Day use {from}-{to},استخدام نهاري {from}-{to},Uso diurno {from}-{to},Uso diurno {from}-{to},钟点房 {from}-{to},components/BookingDialog.tsx,from to,translated
@@ -2777,11 +2778,13 @@ Filters,Filters,عوامل التصفية,Filtros,Filtros,筛选,screens/Reports
 Final reports,Final reports,التقارير النهائية,Informes finales,Relatórios finais,最终报表,screens/AuditPack.tsx,,translated
 Finalize,Finalize,إنهاء,Finalizar,Finalizar,完成,,,translated
 Finance,Finance,المالية,Finanzas,Finanças,财务,screens/Dashboard.tsx,,translated
+Finance · All POS,Finance · All POS,المالية · كل نقاط البيع,,,,,,needs_translation
 Finance · All tills,Finance · All tills,المالية · كل الصناديق,Finanzas · Todas las cajas,Finanças · Todos os Caixas,财务 · 全部钱箱,,,translated
 Finance · Billing,Finance · Billing,المالية · الفوترة,Finanzas · Facturación,Finanças · Faturamento,财务 · 账单,,,translated
 Finance · Currency Desk,Finance · Currency Desk,المالية · مكتب العملات,Finanzas · Cambio de moneda,Finanças · Balcão de Moeda,财务 · 货币兑换台,,,translated
 Finance · My Till,Finance · My Till,المالية · صندوقي,Finanzas · Mi caja,Finanças · Meu caixa,财务 · 我的钱箱,,,translated
 Finance · Petty Cash,Finance · Petty Cash,المالية · النثرية,Finanzas · Caja chica,Finanças · Caixa para pequenas despesas,财务 · 零用金,,,translated
+Finance · POS,Finance · POS,المالية · نقطة البيع,,,,,,needs_translation
 Finance · Reports,Finance · Reports,المالية · التقارير,Finanzas · Informes,Finanças · Relatórios,财务 · 报表,,,translated
 Finance Manager,Finance Manager,المدير المالي,Gerente financiero,Gerente financeiro,财务经理,,,translated
 Finance or a Hotel Admin can change these.,Finance or a Hotel Admin can change these.,يمكن للمالية أو مدير الفندق تغيير هذه.,Finanzas o el administrador del hotel pueden cambiarlos.,As finanças ou um administrador de hotel podem alterá-los.,财务或酒店管理员可修改这些。,components/CreditTermsEditor.tsx,,translated
@@ -3992,8 +3995,8 @@ Must do,Must do,إلزامي,Obligatorio,Deve fazer,必做,components/CheckInDia
 Must have room,Must have room,الغرفة مطلوبة,Habitación obligatoria,Deve ter espaço,必须分房,screens/settings/cards.tsx,,translated
 My reports,My reports,تقاريري,Mis informes,Meus relatórios,我的报表,screens/Reports.tsx,,translated
 My Tasks{n},My Tasks{n},مهامي{n},Mis tareas{n},Minhas tarefas{n},我的任务{n},screens/HkApp.tsx,n,translated
-My till,My till,صندوقي,Mi caja,Meu caixa,当班收银,screens/CashierBoard.tsx,,translated
-My Till,My Till,صندوقي,Mi caja,Minha caixa,当班收银,screens/CashierSessions.tsx; screens/CashierShiftReport.tsx; screens/PettyCash.tsx,,translated
+My till,My till,صندوقي,Mi caja,Meu caixa,当班收银,,,translated
+My Till,My Till,صندوقي,Mi caja,Minha caixa,当班收银,,,translated
 My units,My units,وحداتي,Mis unidades,Minhas unidades,我的单元,screens/UnitOwners.tsx,,translated
 n/a,n/a,غير متاح,n/d,n/d,不适用,screens/Dashboard.tsx,,translated
 Name,Name,الاسم,Nombre,Nome,名称,components/CheckInDialog.tsx; components/TrackStock.tsx; screens/CashierBoard.tsx; screens/RegistrationCard.tsx; screens/ReservationDetail.tsx; screens/pos/PosSidePanel.tsx,,translated
@@ -4319,7 +4322,8 @@ No screen posts to it today; package revenue goes to the Guest ledger with the r
 No season covers this date.,No season covers this date.,لا يوجد موسم يغطي هذا التاريخ.,Ninguna temporada cubre esta fecha.,Nenhuma temporada cobre esta data.,此日期不在任何季节价范围内。,screens/RateCalendar.tsx,,translated
 No season or demand rule applies: every night is at BAR.,No season or demand rule applies: every night is at BAR.,لا تنطبق قاعدة موسم أو طلب: كل الليالي بسعر BAR.,No se aplica ninguna regla de temporada ni de demanda: todas las noches tienen la mejor tarifa disponible (BAR).,Não se aplica nenhuma regra de temporada ou demanda: todas as noites são no BAR.,无适用季节或需求规则：每晚均按最优可用房价。,components/RateOptions.tsx,,translated
 No sessions for this date.,No sessions for this date.,لا جلسات لهذا التاريخ.,No hay sesiones para esta fecha.,Não há sessões para esta data.,此日期无班次。,screens/CashierSessions.tsx,,translated
-No sessions on this date. Open a till on My Till to start a shift.,No sessions on this date. Open a till on My Till to start a shift.,لا جلسات في هذا التاريخ. افتح صندوقا من صندوقي لبدء وردية.,No hay sesiones para esta fecha. Abra una caja en «Mi caja» para iniciar un turno.,Não há sessões nesta data. Abra um caixa em Meu Caixa para iniciar o turno.,此日期无班次。请在「我的钱箱」开启钱箱开始班次。,screens/CashierShiftReport.tsx,,translated
+No sessions on this date. Open a till on My Till to start a shift.,No sessions on this date. Open a till on My Till to start a shift.,لا جلسات في هذا التاريخ. افتح صندوقا من صندوقي لبدء وردية.,No hay sesiones para esta fecha. Abra una caja en «Mi caja» para iniciar un turno.,Não há sessões nesta data. Abra um caixa em Meu Caixa para iniciar o turno.,此日期无班次。请在「我的钱箱」开启钱箱开始班次。,,,translated
+No sessions on this date. Open the POS under Finance → POS to start a shift.,No sessions on this date. Open the POS under Finance → POS to start a shift.,لا جلسات في هذا التاريخ. افتح نقطة البيع تحت المالية ← نقطة البيع لبدء وردية.,,,,screens/CashierShiftReport.tsx,,needs_translation
 No setting matches.,No setting matches.,لا يوجد إعداد مطابق.,No hay coincidencias de configuración.,Nenhuma configuração corresponde.,无匹配设置。,screens/settings/SettingsHub.tsx,,translated
 no show,no show,لم يحضر,no presentado,não comparecimento,未到店,,,translated
 No show,No show,لم يحضر,No presentado,Não comparecimento,未到店,screens/POS.tsx; screens/Recreation.tsx,,translated
@@ -4641,7 +4645,8 @@ Open - start an enquiry,Open - start an enquiry,متاح: ابدأ استفسا�
 "Open {ref} to change dates, take an advance or cancel this stay","Open {ref} to change dates, take an advance or cancel this stay",افتح {ref} لتغيير التواريخ أو استلام دفعة مقدمة أو إلغاء هذه الإقامة,"Abre {ref} para cambiar fechas, cobrar un anticipo o cancelar esta estancia","Abra {ref} para mudar as datas, receber um adiantamento ou cancelar esta estadia",打开 {ref} 以改期、收取预付款或取消住宿,screens/CRS.tsx,ref,translated
 open {t},open {t},مفتوح {t},abierto {t},abrir {t},开启 {t},screens/Tickets.tsx,t,translated
 Open {v0},Open {v0},فتح {v0},Abrir {v0},Abra {v0},打开 {v0},screens/GuestJourney.tsx,v0,translated
-Open / close till,Open / close till,فتح / إغلاق الصندوق,Abrir / cerrar caja,Abrir/fechar caixa,开班 / 结班,screens/CashierSessions.tsx,,translated
+Open / close POS,Open / close POS,فتح / إغلاق نقطة البيع,,,,screens/CashierSessions.tsx,,needs_translation
+Open / close till,Open / close till,فتح / إغلاق الصندوق,Abrir / cerrar caja,Abrir/fechar caixa,开班 / 结班,,,translated
 Open a folio to find the posting that reached one side and not the other.,Open a folio to find the posting that reached one side and not the other.,افتح فاتورة لتجد القيد الذي وصل إلى جانب دون الآخر.,Abra un folio para encontrar el movimiento que llegó a un lado y no al otro.,Abra um fólio para achar o lançamento que chegou a um lado e não ao outro.,打开客账，找出只记到一方而未记到另一方的入账。,screens/Ledgers.tsx,,translated
 "Open a session for your shift (that is the till). Guest payments and POS bills post here automatically while the till is open - take them on Front Desk or Restaurant, not on this page. Use Paid out and Cash drop for cash leaving the drawer, then count and close.","Open a session for your shift (that is the till). Guest payments and POS bills post here automatically while the till is open - take them on Front Desk or Restaurant, not on this page. Use Paid out and Cash drop for cash leaving the drawer, then count and close.",افتح جلسة لورديتك (وهي الصندوق). تُرحَّل دفعات الضيوف وفواتير POS هنا تلقائيا ما دام الصندوق مفتوحا، فحصّلها من الاستقبال أو المطعم لا من هذه الصفحة. استخدم مدفوع للخارج والإيداع النقدي للنقد الخارج من الدرج، ثم اعدّ النقد وأغلق.,"Abra una sesión de caja para su turno. Mientras esté abierta, los pagos de huéspedes y las cuentas del punto de venta se registran aquí automáticamente; cobre desde Recepción o Restaurante. Use «Egreso de caja» y «Entrega de efectivo a caja central» para registrar las salidas del cajón; después cuente el efectivo y cierre la sesión.","Abra uma sessão de turno para o caixa. Recebimentos de hóspedes e faturas de PDV são computados automaticamente com o caixa aberto. Lance sangrias e despesas, e depois feche.",开班后开始收银。宾客付款与餐饮账单会自动记入本班次；收款请在前台或餐厅页面操作，而非本页。现金支出与现金投款用于登记钱箱流出的现金，清点现金后即可结班。,screens/CashierTill.tsx,,translated
 Open a till,Open a till,افتح صندوقا,Abra una caja,Abrir um caixa,开班,screens/CashierSessions.tsx,,translated
@@ -5125,7 +5130,7 @@ Policy outcome,Policy outcome,نتيجة السياسة,Resultado de la polític
 Poolside,Poolside,بجانب المسبح,Zona de piscina,À beira da piscina,泳池畔,,,translated
 Port,Port,المنفذ (Port),Puerto,Porto,港口,screens/KitchenPrinters.tsx,,translated
 Portions per head,Portions per head,الحصص لكل شخص,Porciones por persona,Porções por cabeça,每人份数,screens/BanquetCatalogue.tsx,,translated
-POS,POS,نقطة البيع,,,,screens/Billing.tsx; screens/CashierTill.tsx,,needs_translation
+POS,POS,نقطة البيع,,,,screens/Billing.tsx; screens/CashierBoard.tsx; screens/CashierSessions.tsx; screens/CashierShiftReport.tsx; screens/CashierTill.tsx; screens/PettyCash.tsx,,needs_translation
 POS and kitchen sound,POS and kitchen sound,صوت نقطة البيع والمطبخ,Sonido del punto de venta y de cocina,Som de PDV e cozinha,餐饮与厨房提示音,components/AlertSettings.tsx,,translated
 POS bill cancelled,POS bill cancelled,فاتورة مطعم ملغاة,Cuenta del punto de venta anulada,Fatura de PDV cancelada,餐饮账单已取消,screens/VoidAllowanceReport.tsx,,translated
 "POS bills still open, or served and neither paid nor posted to a room. Off: listed as a warning.","POS bills still open, or served and neither paid nor posted to a room. Off: listed as a warning.",فواتير POS لا تزال مفتوحة، أو قُدّمت ولم تُدفع ولم تُرحَّل إلى غرفة. عند الإيقاف: تُعرض كتحذير.,"Cuentas de punto de venta abiertas, o servidas sin pagar ni cargar a una habitación. Desactivado: se muestra una advertencia.","Faturas de PDV abertas, ou atendidas sem quitação nem lançamento no quarto. Desativado: exibe como alerta.",餐饮账单仍未结清，或已上菜但既未付款也未挂房账。关闭：仅列为警告。,,,translated
@@ -5170,7 +5175,8 @@ Posted to the room folio,Posted to the room folio,مرحّلة إلى فاتور
 Posted without approval,Posted without approval,سُجّل دون موافقة,Aplicada sin aprobación,Lançado sem aprovação,未经批准入账,components/AllowanceRequests.tsx,,translated
 Posting…,Posting…,جارٍ الترحيل…,Registrando…,Lançando…,入账中…,screens/EndOfDayWizard.tsx,,translated
 Posts a damage charge to the folio; the held deposit pays it.,Posts a damage charge to the folio; the held deposit pays it.,يُسجَّل رسم أضرار في الفاتورة، ويُسدَّد من التأمين المحتجز.,Registra un cargo por daños en el folio; se cubre con el depósito retenido.,Lança uma taxa de danos no extrato; o depósito retido paga.,向客账入账损坏费用，由已收押金支付。,components/SecurityDepositPanel.tsx,,translated
-Posts against this property's open till. Open My Till first if the drawer is closed.,Posts against this property's open till. Open My Till first if the drawer is closed.,يُرحَّل على الصندوق المفتوح لهذا العقار. افتح صندوقي أولاً إذا كان الدرج مغلقاً.,"Se carga a la caja abierta de este alojamiento. Si el cajón está cerrado, abra primero «Mi caja».",Lança no caixa aberto desta propriedade. Abra o Meu Caixa primeiro caso a gaveta esteja fechada.,将计入本酒店当前开班钱箱。若已结班，请先打开「当班收银」。,screens/PettyCash.tsx,,translated
+Posts against this property's open till. Open My Till first if the drawer is closed.,Posts against this property's open till. Open My Till first if the drawer is closed.,يُرحَّل على الصندوق المفتوح لهذا العقار. افتح صندوقي أولاً إذا كان الدرج مغلقاً.,"Se carga a la caja abierta de este alojamiento. Si el cajón está cerrado, abra primero «Mi caja».",Lança no caixa aberto desta propriedade. Abra o Meu Caixa primeiro caso a gaveta esteja fechada.,将计入本酒店当前开班钱箱。若已结班，请先打开「当班收银」。,,,translated
+Posts against this property's open till. Open the POS first if the drawer is closed.,Posts against this property's open till. Open the POS first if the drawer is closed.,يُرحَّل على الصندوق المفتوح لهذا العقار. افتح نقطة البيع أولاً إذا كان الدرج مغلقاً.,,,,screens/PettyCash.tsx,,needs_translation
 Posts at check-out,Posts at check-out,يُرحَّل عند المغادرة,Se registra al salir,Lançado no check-out,退房时入账,components/CheckOutDialog.tsx,,translated
 posts on business date {date},posts on business date {date},يُرحَّل في تاريخ العمل {date},registros en la fecha operativa {date},lança na data contábil {date},入账于营业日 {date},screens/GoLiveImport.tsx,date,translated
 Posts to {v0}'s master folio - one bill for the rooms and the function.,Posts to {v0}'s master folio - one bill for the rooms and the function.,يُرحَّل إلى الفاتورة الرئيسية لـ {v0}، فاتورة واحدة للغرف والمناسبة.,Se registra en el folio maestro de {v0}: una cuenta para las habitaciones y el evento.,Lança no extrato mestre de {v0} - uma fatura única para os quartos e o evento.,记入 {v0} 的主客账 - 客房与活动合并一张账单。,screens/BanquetFunction.tsx,v0,translated

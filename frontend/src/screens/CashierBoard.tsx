@@ -169,7 +169,7 @@ export default function CashierBoard() {
           <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
             {t("Cashier")}
           </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">{t("All tills")}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">{t("All POS")}</h1>
           <p className="mt-1 text-sm text-zinc-500">
             {t("Business date")}{" "}
             <span className="font-medium text-zinc-700">{board?.business_date ?? "-"}</span>
@@ -179,7 +179,7 @@ export default function CashierBoard() {
           to="/cashier"
           className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-50"
         >
-          {t("My till")}
+          {t("POS")}
         </Link>
       </div>
 

@@ -2062,5 +2062,11 @@
   "Levy": "Pungutan",
   "Levy applies to room only": "Pungutan hanya berlaku untuk kamar",
   "Levy name": "Nama pungutan",
-  "Property {0} not found": "Properti {0} tidak ditemukan"
+  "Property {0} not found": "Properti {0} tidak ditemukan",
+  "Day totals by cashier. Sessions open under Finance → POS - guest money posts from Front Desk and Restaurant POS. Click a row for that till's breakdown.": "Total harian per kasir. Sesi dibuka di Keuangan → POS - uang tamu diposting dari Front Office dan POS Restoran. Klik baris untuk rincian kas tersebut.",
+  "No sessions on this date. Open the POS under Finance → POS to start a shift.": "Tidak ada sesi pada tanggal ini. Buka POS di Keuangan → POS untuk memulai shift.",
+  "Posts against this property's open till. Open the POS first if the drawer is closed.": "Diposting ke kas yang terbuka di properti ini. Buka POS terlebih dahulu jika laci kas tertutup.",
+  "Finance · POS": "Keuangan · POS",
+  "Finance · All POS": "Keuangan · Semua POS",
+  "Open / close POS": "Buka / tutup POS"
 }

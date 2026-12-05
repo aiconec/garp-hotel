@@ -111,7 +111,7 @@ export default function CashierShiftReport() {
           <h1 className="text-2xl font-semibold tracking-tight">{t("Shift Report")}</h1>
           <p className="mt-1 max-w-2xl text-sm text-zinc-500">
             {t(
-              "Day totals by cashier. Sessions open on My Till - guest money posts from Front Desk and POS. Click a row for that till's breakdown.",
+              "Day totals by cashier. Sessions open under Finance → POS - guest money posts from Front Desk and Restaurant POS. Click a row for that till's breakdown.",
             )}
           </p>
         </div>
@@ -120,7 +120,7 @@ export default function CashierShiftReport() {
             to="/cashier"
             className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-50"
           >
-            {t("My Till")}
+            {t("POS")}
           </Link>
           <input
             type="date"
@@ -184,7 +184,7 @@ export default function CashierShiftReport() {
             {!report?.sessions?.length ? (
               <tr>
                 <td colSpan={instant ? 6 : 5} className="px-3 py-10 text-center text-zinc-400">
-                  {t("No sessions on this date. Open a till on My Till to start a shift.")}
+                  {t("No sessions on this date. Open the POS under Finance → POS to start a shift.")}
                 </td>
               </tr>
             ) : null}

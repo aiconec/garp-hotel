@@ -143,6 +143,8 @@ class PublicBookingTestCase(IntegrationTestCase):
 			return site_info()["brand_name"]
 
 		self.assertIsNone(brand("Frappe"))
+		# BizConnect.id Hotel: the platform's stock app name is not a brand
+		self.assertIsNone(brand("BizConnect.id"))
 		self.assertIsNone(brand(""))
 		self.assertEqual(brand("Example Hotels"), "Example Hotels")
 		self.assertEqual(site_info()["app"], "kamra")

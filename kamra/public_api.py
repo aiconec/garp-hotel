@@ -474,7 +474,10 @@ def _brand() -> dict:
 	name = (frappe.get_website_settings("app_name") or "").strip()
 	logo = (frappe.get_website_settings("app_logo")
 	        or frappe.db.get_single_value("Navbar Settings", "app_logo"))
-	return {"brand_name": None if name in ("", "Frappe") else name,
+	# BizConnect.id Hotel: "BizConnect.id" is the platform's own stock app
+	# name (its Frappe's default), not a hotel's brand - shown as one, every
+	# page title and the sidebar repeat BizConnect.id twice
+	return {"brand_name": None if name in ("", "Frappe", "BizConnect.id") else name,
 	        "brand_logo": logo or None}
 
 

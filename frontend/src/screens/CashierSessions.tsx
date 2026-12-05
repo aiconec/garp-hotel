@@ -57,13 +57,13 @@ export default function CashierSessions() {
           <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">{translate("Cashier")}</p>
           <h1 className="text-2xl font-semibold">{translate("Sessions")}</h1>
           <p className="mt-1 max-w-2xl text-sm text-zinc-500">{translate("Open and close tills on")}{" "}
-            <Link to="/cashier" className="font-medium text-brand-700 hover:underline">{translate("My Till")}</Link>{translate(". There is no separate “create till” form - opening a session starts the shift.")}</p>
+            <Link to="/cashier" className="font-medium text-brand-700 hover:underline">{translate("POS")}</Link>{translate(". There is no separate “create till” form - opening a session starts the shift.")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/cashier"
             className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
-          >{translate("Open / close till")}</Link>
+          >{translate("Open / close POS")}</Link>
           <label className="text-sm">
             <span className="mr-2 text-zinc-500">{translate("Business date")}</span>
             <input

@@ -56,7 +56,7 @@ export const CHECK_FIXES: Record<string, CheckFix> = {
     steps: [
       { text: "Count the drawer and close the session on its row below (it asks for the counted cash)." },
       { text: "The cashier has gone home: a manager counts the drawer with the envelope and closes it." },
-      { text: "See every till and who holds it.", to: "/cashier/board", cta: "All tills" },
+      { text: "See every till and who holds it.", to: "/cashier/board", cta: "All POS" },
     ],
     override: "The till stays open and rolls into tomorrow with its float and takings. Variance is not recorded for tonight.",
     ask: (n, d) => `${n} cashier tills are still open for ${d}. Tell me who holds each, what it should contain, and who to chase to count and close it.`,

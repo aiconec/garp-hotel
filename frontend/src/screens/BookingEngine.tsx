@@ -362,7 +362,7 @@ export default function BookingEngine() {
                       />
                     </label>
 
-                    {doc.latitude && doc.longitude && (
+                    {!!(doc.latitude && doc.longitude) && (
                       <div className="mt-4">
                         <span className="mb-1.5 block text-xs font-semibold text-zinc-500 uppercase tracking-wider">{translate("Map Preview")}</span>
                         <iframe

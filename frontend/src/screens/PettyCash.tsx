@@ -133,7 +133,7 @@ export default function PettyCash() {
           to="/cashier"
           className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-50"
         >
-          {t("My Till")}
+          {t("POS")}
         </Link>
       </div>
 
@@ -195,7 +195,7 @@ export default function PettyCash() {
           </CardTitle>
           <p className="text-sm font-normal text-zinc-500">
             {t(
-              "Posts against this property's open till. Open My Till first if the drawer is closed.",
+              "Posts against this property's open till. Open the POS first if the drawer is closed.",
             )}
           </p>
         </CardHeader>

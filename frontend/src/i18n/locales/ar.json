@@ -7346,5 +7346,12 @@
   "Full screen POS": "نقطة البيع بملء الشاشة",
   "Hotel or vacation rental — same product, different defaults.": "فندق أو إيجار عطلات — نفس المنتج بإعدادات افتراضية مختلفة.",
   "POS": "نقطة البيع",
-  "Open the POS, reconcile cash and close the session under Finance → POS. Collections live there now.": "افتح نقطة البيع، طابق النقد وأغلق الجلسة تحت المالية ← نقطة البيع. التحصيلات هناك الآن."
+  "Open the POS, reconcile cash and close the session under Finance → POS. Collections live there now.": "افتح نقطة البيع، طابق النقد وأغلق الجلسة تحت المالية ← نقطة البيع. التحصيلات هناك الآن.",
+  "Day totals by cashier. Sessions open under Finance → POS - guest money posts from Front Desk and Restaurant POS. Click a row for that till's breakdown.": "إجماليات اليوم حسب أمين الصندوق. تُفتح الجلسات تحت المالية ← نقطة البيع، وتُرحَّل أموال الضيوف من الاستقبال ونقطة بيع المطعم. انقر على صف لعرض تفاصيل ذلك الصندوق.",
+  "No sessions on this date. Open the POS under Finance → POS to start a shift.": "لا جلسات في هذا التاريخ. افتح نقطة البيع تحت المالية ← نقطة البيع لبدء وردية.",
+  "Posts against this property's open till. Open the POS first if the drawer is closed.": "يُرحَّل على الصندوق المفتوح لهذا العقار. افتح نقطة البيع أولاً إذا كان الدرج مغلقاً.",
+  "Finance · POS": "المالية · نقطة البيع",
+  "Finance · All POS": "المالية · كل نقاط البيع",
+  "All POS": "كل نقاط البيع",
+  "Open / close POS": "فتح / إغلاق نقطة البيع"
 }
