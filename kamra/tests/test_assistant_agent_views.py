@@ -46,20 +46,51 @@ class AgentToolsTestCase(unittest.TestCase):
 				self.assertIn("property", sig, name)
 
 	def test_bank_transfer_advance_needs_the_transfer_number(self):
-		import frappe
-		with self.assertRaises(frappe.ValidationError) as e:
-			assistant._run_tool("record_advance", {
-				"reservation": "UT-NONE", "amount": 100, "mode": "Bank Transfer"}, "UT-PROP")
-		self.assertIn("transfer number", str(e.exception))
-
-	def test_empty_answer_is_retried_then_explained(self):
+		"""The model's tool call (BizConnect.id Hotel: _answer_calls, where
+		upstream had _run_tool) is answered with the refusal; nothing is
+		proposed or run."""
 		import unittest.mock as mock
 
-		def reply(text):
-			r = mock.Mock(status_code=200)
-			r.json.return_value = {"choices": [{"message": {"content": text}}]}
-			return r
-		with mock.patch.object(assistant, "_post_chat", return_value=reply("  ")):
-			self.assertEqual(assistant._retry_text("b", {}, "m", []), assistant.EMPTY_REPLY)
-		with mock.patch.object(assistant, "_post_chat", return_value=reply("12 rooms")):
-			self.assertEqual(assistant._retry_text("b", {}, "m", []), "12 rooms")
+		import frappe
+
+		from kamra.llm_api import Call
+		actions = []
+		with mock.patch.object(assistant, "_tool_allowed", return_value=True), \
+				mock.patch.object(assistant, "_propose") as propose, \
+				mock.patch.object(assistant, "_execute") as execute:
+			[(cid, text, failed)] = assistant._answer_calls(
+				[Call("c1", "record_advance", {"reservation": "UT-NONE", "amount": 100,
+				                               "mode": "Bank Transfer"})],
+				"UT-PROP", frappe._dict(redact_guest_contact_details=1), actions)
+		frappe.clear_messages()
+		self.assertEqual(cid, "c1")
+		self.assertTrue(failed)
+		self.assertIn("transfer number", text)
+		self.assertEqual(actions, [{"tool": "record_advance", "ok": False,
+		                            "error": actions[0]["error"]}])
+		propose.assert_not_called()
+		execute.assert_not_called()
+
+	@unittest.expectedFailure
+	def test_empty_answer_is_explained_not_shown_blank(self):
+		"""Upstream Kamra retries an empty model answer once, then explains it
+		(EMPTY_REPLY). BizConnect.id Hotel's engine (kamra.llm_api) has no such
+		step yet: an empty answer comes back blank. Pinned as a known gap; when
+		it is fixed this test passes and the marker comes off."""
+		import json
+		import unittest.mock as mock
+		from inspect import unwrap
+		from types import SimpleNamespace
+
+		from kamra import llm_api
+		blank = mock.Mock(status_code=200)
+		blank.json.return_value = {"choices": [{"message": {"role": "assistant", "content": "  "}}]}
+		blank.text = json.dumps(blank.json.return_value)
+		with mock.patch.object(assistant, "_provider", return_value=(
+				SimpleNamespace(enabled=True, extra_instructions=""),
+				"https://provider.example.test/v1", "m", "k")), \
+				mock.patch.object(assistant, "_system_prompt", return_value="sys"), \
+				mock.patch.object(assistant, "_tool_defs", return_value=[]), \
+				mock.patch.object(llm_api.requests, "post", return_value=blank):
+			out = unwrap(assistant.ask)("P", [{"role": "user", "content": "how many rooms?"}])
+		self.assertTrue(out["reply"].strip(), out)

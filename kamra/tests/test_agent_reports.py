@@ -64,7 +64,9 @@ class AgentReportAccessTestCase(AuditTestCase):
 			ensure_user(email, [role])
 			frappe.set_user(email)  # nosemgrep: frappe-setuser -- acting as the persona
 			try:
-				offered = {d["function"]["name"] for d in assistant._tool_defs()}
+				# BizConnect.id Hotel's _tool_defs gives (name, description,
+				# parameters); kamra.llm_api shapes them for each provider
+				offered = {name for name, _desc, _params in assistant._tool_defs()}
 				self.assertEqual(offered & REPORT_TOOLS, tools, role)
 				mcp = {s.name for s in mcp_tools.allowed_tools(property=PROP_A)}
 				self.assertEqual(mcp & REPORT_TOOLS, tools, f"MCP {role}")

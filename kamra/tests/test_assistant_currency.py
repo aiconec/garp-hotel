@@ -1,4 +1,8 @@
-"""Property currency in both chat paths; provider and database calls are mocked."""
+"""Property currency in both chat paths; provider and database calls are mocked.
+
+BizConnect.id Hotel talks to the provider through kamra.llm_api (not the
+upstream _post_chat), so the chat-path tests patch llm_api's HTTP post and
+read what would go on the wire."""
 
 import json
 import unittest
@@ -9,7 +13,28 @@ from unittest.mock import Mock, patch
 
 import frappe
 
-from kamra import assistant
+from kamra import assistant, llm_api
+
+BASE_URL = "https://provider.example.test/v1"  # an OpenAI-compatible host: Chat Completions
+
+
+def provider_reply(status, body=None, text=""):
+	"""What requests.post returns: `body` from .json(), or no JSON at all."""
+	resp = Mock(status_code=status, text=text or (json.dumps(body) if body is not None else ""))
+	if body is None:
+		resp.json.side_effect = ValueError
+	else:
+		resp.json.return_value = body
+	return resp
+
+
+def chat_stack(stack, settings, post_reply):
+	"""The chat path with the provider settings and the HTTP post mocked;
+	returns the post mock (its calls are what went on the wire)."""
+	stack.enter_context(patch.object(assistant, "_provider", return_value=(
+		settings, BASE_URL, "test-model", "test-key")))
+	stack.enter_context(patch.object(assistant, "_tool_defs", return_value=[]))
+	return stack.enter_context(patch.object(llm_api.requests, "post", return_value=post_reply))
 
 
 class AssistantCurrencyTestCase(unittest.TestCase):
@@ -102,39 +127,29 @@ class AssistantCurrencyTestCase(unittest.TestCase):
 				self.assertIn(f"Its display label is {symbols[currency]}.", text)
 
 	def check_chat_path(self, streamed):
-		settings = SimpleNamespace(
-			enabled=True, extra_instructions="", base_url="https://provider.example.test/v1",
-			model="test-model", get_password=Mock(return_value="test-key"),
-		)
+		settings = SimpleNamespace(enabled=True, extra_instructions="",
+		                           redact_guest_contact_details=1)
 		history = [{"role": "assistant", "content": "Earlier answer: ₹2,520"},
 		           {"role": "user", "content": "¿Cuánto es el total?"}]
-		response = Mock(status_code=200)
-		response.json.return_value = {"choices": [{"message": {"content": "C$2,520"}}]}
-		stream = Mock(status_code=200)
-		stream.iter_lines.return_value = [
-			("data: " + json.dumps({"choices": [{"delta": {"content": "C$2,520"}}]})).encode(),
-			b"data: [DONE]",
-		]
+		answer = provider_reply(200, {"choices": [{"message": {
+			"role": "assistant", "content": "C$2,520"}}]})
 		with ExitStack() as stack:
-			frappe_mock = stack.enter_context(patch.object(assistant, "frappe"))
-			frappe_mock.get_cached_doc.return_value = frappe._dict(property_name="Test Hotel", currency="NIO")
-			frappe_mock.db.get_value.return_value = "C$"
-			stack.enter_context(patch.object(assistant, "_settings", return_value=settings))
-			stack.enter_context(patch.object(assistant, "_tool_defs", return_value=[]))
-			stack.enter_context(patch.object(assistant, "_turn_cards", return_value=[]))
-			stack.enter_context(patch.object(assistant, "_missing_refs", return_value=""))
-			post = stack.enter_context(patch.object(assistant, "_post_chat", side_effect=[response, stream]))
+			stack.enter_context(patch.object(frappe, "get_cached_doc", return_value=frappe._dict(
+				property_name="Test Hotel", currency="NIO")))
+			stack.enter_context(patch.object(frappe, "db", Mock(**{"get_value.return_value": "C$"})))
+			post = chat_stack(stack, settings, answer)
+			# Exercise the request and generator without Frappe's HTTP/role wrappers.
 			if streamed:
-				# Exercise the request and generator without Frappe's HTTP/role wrappers.
 				result = unwrap(assistant.ask_stream)("P-NI", history)
 				self.assertIn("C$2,520", result.get_data(as_text=True))
-				self.assertEqual(post.call_count, 2)
 			else:
 				result = unwrap(assistant.ask)("P-NI", history)
 				self.assertEqual(result["reply"], "C$2,520")
-				self.assertEqual(post.call_count, 1)
+			# both paths run the tool round first; its text answer is the reply
+			# (streamed as it is), so the provider is called once
+			self.assertEqual(post.call_count, 1)
 			for call in post.call_args_list:
-				messages = call.args[2]["messages"]
+				messages = call.kwargs["json"]["messages"]
 				self.assertIn("currency is NIO.", messages[0]["content"])
 				self.assertIn("Its display label is C$.", messages[0]["content"])
 				self.assertNotIn("₹", messages[0]["content"])
@@ -159,39 +174,41 @@ class AssistantCurrencyTestCase(unittest.TestCase):
 		self.assertIn("call `quote` for actual pricing", tool_desc)
 
 	def test_out_of_credit_is_said_plainly_on_every_chat_path(self):
-		settings = SimpleNamespace(enabled=True, base_url="https://provider.example.test/v1",
-		                           model="m", get_password=Mock(return_value="k"))
-		broke = Mock(status_code=429, text=json.dumps(
-			{"error": {"code": "insufficient_quota", "message": "You exceeded your current quota"}}))
+		"""The agent paths (ask, ask_stream) run their tool round before anything
+		streams, so a provider failure refuses the request with the
+		llm_api.ProviderError text; help_ask streams it as its error event."""
+		settings = SimpleNamespace(enabled=True, extra_instructions="")
+		broke = provider_reply(429, {"error": {"code": "insufficient_quota",
+		                                       "message": "You exceeded your current quota"}})
 		history = [{"role": "user", "content": "hi"}]
 		with ExitStack() as stack:
-			stack.enter_context(patch.object(assistant, "_settings", return_value=settings))
 			stack.enter_context(patch.object(assistant, "_system_prompt", return_value="sys"))
-			stack.enter_context(patch.object(assistant, "_tool_defs", return_value=[]))
-			stack.enter_context(patch.object(assistant, "_post_chat", return_value=broke))
-			with self.assertRaises(frappe.ValidationError) as err:
-				unwrap(assistant.ask)("P", history)
-			self.assertIn("out of credit", str(err.exception))
-			for fn in (assistant.ask_stream, assistant.help_ask):
-				body = unwrap(fn)("P", history).get_data(as_text=True)
-				self.assertIn('"code": "out_of_credit"', body, fn.__name__)
-				self.assertNotIn("AI provider error", body)
-		# any other failure keeps the provider's own error
-		self.assertIn("AI provider error (500)",
-		              assistant._provider_error(Mock(status_code=500, text="boom")))
-		self.assertTrue(assistant._out_of_credit(Mock(status_code=402, text="")))
+			chat_stack(stack, settings, broke)
+			for fn in (assistant.ask, assistant.ask_stream):
+				with self.assertRaises(frappe.ValidationError) as err:
+					unwrap(fn)("P", history)
+				self.assertIn("out of credit", str(err.exception), fn.__name__)
+				self.assertNotIn("AI provider error", str(err.exception), fn.__name__)
+				frappe.clear_messages()
+			body = unwrap(assistant.help_ask)("P", history).get_data(as_text=True)
+			self.assertIn("event: error", body)
+			self.assertIn("out of credit", body)
+			self.assertNotIn("AI provider error", body)
+		# any other failure keeps the provider's own error, never the raw body
+		self.assertEqual(llm_api.provider_error(provider_reply(500, text="boom")),
+		                 "AI provider error (500)")
+		self.assertTrue(llm_api._out_of_credit(402, None))
 
-	def test_a_rejected_key_is_an_sse_error_with_the_provider_status(self):
-		settings = SimpleNamespace(enabled=True, base_url="https://provider.example.test/v1",
-		                           model="m", get_password=Mock(return_value="k"))
-		denied = Mock(status_code=401, text="invalid api key")
+	def test_a_rejected_key_is_refused_with_the_provider_status(self):
+		settings = SimpleNamespace(enabled=True, extra_instructions="")
+		denied = provider_reply(401, text="invalid api key")
 		history = [{"role": "user", "content": "complete the order"}]
 		with ExitStack() as stack:
-			stack.enter_context(patch.object(assistant, "_settings", return_value=settings))
 			stack.enter_context(patch.object(assistant, "_system_prompt", return_value="sys"))
-			stack.enter_context(patch.object(assistant, "_tool_defs", return_value=[]))
-			stack.enter_context(patch.object(assistant, "_post_chat", return_value=denied))
-			body = unwrap(assistant.ask_stream)("P", history).get_data(as_text=True)
-		self.assertIn("AI provider error (401)", body)
-		self.assertIn('"code": "provider_error"', body)
-		self.assertNotIn("out_of_credit", body)
+			chat_stack(stack, settings, denied)
+			with self.assertRaises(frappe.ValidationError) as err:
+				unwrap(assistant.ask_stream)("P", history)
+		frappe.clear_messages()
+		self.assertIn("AI provider error (401)", str(err.exception))
+		self.assertNotIn("out of credit", str(err.exception))
+		self.assertNotIn("invalid api key", str(err.exception))
