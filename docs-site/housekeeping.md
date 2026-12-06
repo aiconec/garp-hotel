@@ -355,7 +355,7 @@ has taken over.
 ![The Shift Handover list: one row per shift with its date, slot, status and closing cash](/img/housekeeping/shift-handover.png)
 
 It is a plain record: Kamra doesn't calculate the cash figures. For the
-till count with variance, use the cashier's **My Till** and **Shift
+till count with variance, use the cashier's **POS** and **Shift
 Report** (see [Billing](/billing)).
 
 ## Settings

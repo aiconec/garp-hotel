@@ -563,17 +563,17 @@ credit reduces the company's balance.
 
 Each cashier has one till session per business date.
 
-1. Open **Finance → My Till**.
+1. Open **Finance → POS**.
 2. Enter the **Opening float** (the cash in the drawer) and press
    **Open session**.
 
-![The Open till card on My Till with the opening float and the Open session button](/img/billing/open-till.png)
+![The Open till card on POS with the opening float and the Open session button](/img/billing/open-till.png)
 
-While the session is open, **My Till** shows the float, cash, card and
+While the session is open, **POS** shows the float, cash, card and
 other takings, paid-outs, drops, petty cash and the **Expected cash** in
 the drawer, with the session's recent transactions below.
 
-![My Till with an open session: float, cash in, card, paid outs, petty cash and expected cash, the Paid out and Cash drop forms, and Close till](/img/billing/my-till.png)
+![POS with an open session: float, cash in, card, paid outs, petty cash and expected cash, the Paid out and Cash drop forms, and Close till](/img/billing/my-till.png)
 
 - **Paid out**: cash leaving the drawer for a guest or vendor. Amount and
   reason, then **Post**.
@@ -599,7 +599,7 @@ business dates (up to 92 days).
 
 ## Pay small expenses from petty cash
 
-1. Open **Finance → Petty Cash** (or **Petty cash →** on My Till).
+1. Open **Finance → Petty Cash** (or **Petty cash →** on POS).
 2. Fill in the **Payee**, **Amount**, a category (**Supplies**,
    **Maintenance**, **Transport**, **Staff Welfare**, **Miscellaneous**)
    and the **Reason**.
@@ -809,7 +809,7 @@ serial. Finance and Hotel Admin users see it.
 ## Troubleshooting
 
 **"NO_OPEN_SESSION: open your till under Finance → Cashier first."** Open
-your till on **Finance → My Till**, then try again.
+your till on **Finance → POS**, then try again.
 
 **"Cannot close the folio: … is still owed."** Collect the balance, or
 move the company's share to its folio so it goes to the city ledger at

@@ -18,7 +18,7 @@ Night Auditor and Hotel Admin users see it. Making bookings is covered in
    [Send the self check-in link](#send-the-self-check-in-link)).
 3. **Open your till before you take money.** A walk-in that pays at the
    desk, or a deposit, goes through your cashier session: **Finance →
-   Cashier → My Till**. See [Billing](/billing).
+   Cashier → POS**. See [Billing](/billing).
 
 ## Read the Today screen
 
@@ -578,7 +578,7 @@ the room in the same step.
 tried to take money without an open till. The check-in, walk-in and
 check-out sheets show **Your till is closed** with an **Open my till**
 button in place: enter the opening float and press it. You can also open
-it under **Finance → Cashier → My Till**, or set a walk-in's **Amount
+it under **Finance → Cashier → POS**, or set a walk-in's **Amount
 collected** to 0. A small place with no cash drawer can turn tills off:
 **Settings → Finance → Cashier controls → Take money through cashier
 tills**. Payments and refunds are then recorded without a till; paid-outs,
