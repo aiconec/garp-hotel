@@ -3,13 +3,13 @@ import { Store } from "lucide-react"
 
 import { useAuth } from "../lib/auth"
 import type { ShellContext } from "../AppShell"
-import { APP_TILE, useConnectedApps, visibleApps, type AppDef } from "../lib/apps"
+import { APP_TILE, appHome, useConnectedApps, visibleApps, type AppDef } from "../lib/apps"
 import ConnectedAppIcon from "../components/ConnectedAppIcon"
 import { cn } from "../lib/utils"
 import { useT } from "../lib/i18n"
 
 /** The suite launcher - the "all apps" home. Opens an app by routing to its
- *  first screen. Also the front door to the Marketplace. */
+ *  first screen this user may see. Also the front door to the Marketplace. */
 export default function AppLauncher() {
   const { t } = useT()
   const { roles, can } = useAuth()
@@ -24,8 +24,8 @@ export default function AppLauncher() {
   )
 
   const open = (app: AppDef) => {
-    const first = app.items.find((i) => i.to)
-    if (first?.to) navigate(first.to, { state: { app: app.id } })
+    const home = appHome(app, roles, can)
+    if (home) navigate(home, { state: { app: app.id } })
   }
 
   return (

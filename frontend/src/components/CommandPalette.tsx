@@ -29,7 +29,7 @@ import {
 } from "lucide-react"
 import { call, getCurrentProperty } from "../lib/api"
 import { useAuth } from "../lib/auth"
-import { itemVisible, visibleApps, type AppNavItem } from "../lib/apps"
+import { appHome, itemVisible, visibleApps, type AppNavItem } from "../lib/apps"
 import type { Can } from "../lib/can"
 import { FEATURES } from "../lib/searchIndex"
 import { cn } from "../lib/utils"
@@ -301,18 +301,18 @@ export function CommandPalette() {
   const moduleResults = useMemo<Result[]>(() => {
     if (!q.trim()) return []
     return visibleApps(roles, undefined, can)
-      .map((a) => ({ a, score: rank(`${t(a.name)} ${a.name} ${a.description} module app`, q) }))
-      .filter((r) => r.score !== null && r.a.items.some((i) => i.to))
+      .map((a) => ({ a, home: appHome(a, roles, can), score: rank(`${t(a.name)} ${a.name} ${a.description} module app`, q) }))
+      .filter((r) => r.score !== null && r.home)
       .sort((x, y) => (x.score ?? 0) - (y.score ?? 0))
       .slice(0, 3)
-      .map(({ a }) => ({
+      .map(({ a, home }) => ({
         id: `app:${a.id}`,
         label: t(a.name),
         hint: `${t("Module")} · ${t(a.description)}`,
         icon: LayoutGrid,
         onSelect: () => {
           setOpen(false)
-          navigate(a.items.find((i) => i.to)!.to!, { state: { app: a.id } })
+          navigate(home!, { state: { app: a.id } })
         },
       }))
   }, [q, roles, can, navigate, t])

@@ -162,6 +162,14 @@ def service_code_for(pack, prop_doc, charge_type: str | None = None):
 	return pack.invoice_context(prop_doc).get("service_code")
 
 
+def service_code_label(invoice_ctx: dict) -> str | None:
+	"""The heading of a bill's service-code column (India: SAC), from the
+	pack's invoice_context. None where the country codes no services: the
+	folio, the banquet documents and the accounting export then leave the
+	column out instead of printing India's heading over empty cells."""
+	return (invoice_ctx.get("service_code") or {}).get("label")
+
+
 def tax_split(pack, prop_doc, buyer_tax_id: str | None = None):
 	"""How the tax on this bill is named and divided - [(label, share)].
 	Passed the buyer's tax id because in some countries who they are (and

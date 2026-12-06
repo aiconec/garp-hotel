@@ -8925,7 +8925,7 @@ def t325():
 def t326():
 	from kamra import api
 	from kamra.accounting import _lines_by_code, export_invoices
-	from kamra.localization import pack_for
+	from kamra.localization import pack_for, service_code_label
 	res, folio = _in_house("Eval Export Codes", "+91 70000 00326", "2037-01-14",
 	                       "2037-01-16", _ledger_room("L326"))
 	api.add_folio_charge(folio, "Laundry", "Laundry bag", 300, gst_rate=18)
@@ -8945,6 +8945,10 @@ def t326():
 	assert abs(sum(g["total_tax"] for g in lines) - sum(float(c.gst_amount) for c in charges)) < 0.02
 	out = export_invoices(P, "2000-01-01", "2099-12-31")
 	assert all("lines" in r for r in out["rows"])
+	# the code column's heading is the pack's (India: SAC), the same on the bill
+	label = service_code_label(ctx)
+	assert out["service_code_label"] == inv["document"]["service_code_label"] == label, (
+		out["service_code_label"], inv["document"]["service_code_label"], label)
 
 
 @check("End of Day: Manage and the wizard count open POS bills from the same check")

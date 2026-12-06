@@ -6,6 +6,7 @@ import { Bell } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 
 import { call } from "../lib/api"
+import { useAuth } from "../lib/auth"
 import { getLang } from "../lib/dir"
 import { useT } from "../lib/i18n"
 import { subscribeRealtime } from "../lib/realtime"
@@ -24,6 +25,12 @@ interface BellData {
   unread: number
   items: Item[]
 }
+
+/** Who kamra.notifications.bell answers: the staff roles and the admins. */
+const BELL_ROLES = [
+  "Front Desk", "Night Auditor", "Housekeeping", "Housekeeping Supervisor", "Finance",
+  "F&B Manager", "Revenue Manager", "Hotel Admin", "System Manager", "Administrator",
+]
 
 const MODULE_NAMES: Record<string, string> = {
   "front-desk": "Front Desk",
@@ -48,6 +55,9 @@ function ago(age: number): string {
 export default function NotificationBell({ property }: { property: string }) {
   const { t } = useT()
   const navigate = useNavigate()
+  // a unit owner has no department and no bell
+  const { roles } = useAuth()
+  const hasBell = roles.some((r) => BELL_ROLES.includes(r))
   const [data, setData] = useState<BellData | null>(null)
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState("all")
@@ -59,7 +69,7 @@ export default function NotificationBell({ property }: { property: string }) {
   const heard = useRef<Set<string> | null>(null)
 
   const load = useCallback(() => {
-    if (!property) return
+    if (!property || !hasBell) return
     call<BellData>("kamra.notifications.bell", { property })
       .then((d) => {
         const known = heard.current
@@ -70,7 +80,7 @@ export default function NotificationBell({ property }: { property: string }) {
         setData(d)
       })
       .catch(() => {}) // the bell is a convenience; never break the shell
-  }, [property])
+  }, [property, hasBell])
 
   // a new property starts quiet again
   useEffect(() => {

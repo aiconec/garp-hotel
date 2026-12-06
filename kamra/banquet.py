@@ -1273,7 +1273,7 @@ def banquet_document(function: str, kind: str = "quote"):
 		"valid_till": str(doc.quote_valid_till) if doc.quote_valid_till else None,
 		"beo_number": doc.beo_number,
 		"amount_in_words": loc.amount_in_words(pack, prop_doc, doc.grand_total),
-		"service_code_label": (ctx.get("service_code") or {}).get("label", "SAC"),
+		"service_code_label": loc.service_code_label(ctx),
 		"footer": ctx.get("footer"),
 		"invoice_footer": prop.get("invoice_footer"),
 		"place_of_supply": ctx.get("place_of_supply"),

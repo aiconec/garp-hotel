@@ -77,6 +77,9 @@ export default function HousekeepingBoard() {
   const { t } = useT()
   const [rooms, setRooms] = useState<BoardRoom[] | null>(null)
   const [canSupervise, setCanSupervise] = useState(false)
+  // inspection pass rates by attendant are the supervisor's, not the desk's
+  // (kamra.housekeeping.hk_quality); the board says who may see them
+  const [canReviewQuality, setCanReviewQuality] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
@@ -92,6 +95,7 @@ export default function HousekeepingBoard() {
     call<{
       rooms: BoardRoom[]
       can_supervise: boolean
+      can_review_quality?: boolean
       floors?: FloorOrder[]
       room_types?: { name: string; room_type_name: string }[]
     }>("kamra.api.room_board", {
@@ -100,6 +104,7 @@ export default function HousekeepingBoard() {
       .then((d) => {
         setRooms(d.rooms)
         setCanSupervise(d.can_supervise)
+        setCanReviewQuality(Boolean(d.can_review_quality))
         setFloorOrder(d.floors ?? [])
         setRoomTypes(d.room_types ?? [])
         setError(null)
@@ -244,7 +249,7 @@ export default function HousekeepingBoard() {
       </div>
 
       <RoomStatusCases staff={staff} />
-      {canSupervise && <InspectionQuality />}
+      {canReviewQuality && <InspectionQuality />}
 
       <Card data-tour="hk-rooms">
         <CardHeader>

@@ -3756,8 +3756,7 @@ def folio_invoice(folio: str):
 			# the hotel's own lines under the statutory one - CIN, bank
 			# details for a transfer
 			"invoice_footer": prop.get("invoice_footer"),
-			"service_code_label": (_loc_ctx.get("service_code") or {}).get(
-				"label", "SAC"),
+			"service_code_label": loc.service_code_label(_loc_ctx),
 		},
 		"property": {
 			"name": prop.property_name, "legal_name": prop.legal_name,
@@ -6162,10 +6161,14 @@ def room_board(property: str):
 			"assignee": names.get(t.assigned_to_user) or t.assigned_to_user,
 		} if t else None
 	from kamra.floors import floors_for
+	from kamra.housekeeping import hk_quality
 	room_types = [{"name": t.name, "room_type_name": t.room_type_name} for t in frappe.get_all(
 		"Room Type", filters={"property": property}, fields=["name", "room_type_name"],
 		order_by="room_type_name asc")]
 	return {"rooms": rooms, "can_supervise": _is_room_supervisor(),
+	        # the desk oversees rooms but not attendants' inspection pass
+	        # rates: the board shows that panel only to whom hk_quality admits
+	        "can_review_quality": bool(set(frappe.get_roles()) & hk_quality._kamra_roles),
 	        "floors": floors_for(property), "room_types": room_types}
 
 

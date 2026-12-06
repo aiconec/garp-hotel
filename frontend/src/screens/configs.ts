@@ -586,7 +586,8 @@ export const lostFoundConfig: ScreenConfig = {
     { field: "found_on", label: "Logged on", type: "date", required: true },
     { field: "found_by", label: "Logged by", type: "data" },
     { field: "status", label: "Status", type: "select", options: ["In Storage", "Returned", "Disposed"] },
-    { field: "guest", label: "Guest (if known)", type: "link", linkDoctype: "Guest" },
+    // picking a guest lists the guest register: the desk's, not housekeeping's
+    { field: "guest", label: "Guest (if known)", type: "link", linkDoctype: "Guest", perm: ["Guest", "read"] },
     { field: "returned_on", label: "Returned on", type: "date" },
     { field: "notes", label: "Notes", type: "data" },
   ],

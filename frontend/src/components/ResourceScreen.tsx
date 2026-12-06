@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useState,
   Fragment,
   Suspense,
@@ -144,6 +145,9 @@ export interface FieldSpec {
   lockedBy?: string
   /** Block dates before today unless the user may backdate (Finance / Hotel Admin). */
   notPast?: boolean
+  /** [doctype, permission type] the field needs (Role Permission Manager): without
+   *  it the field is left out of the form, and a link's options are never asked for. */
+  perm?: [string, string]
 }
 
 export interface ScreenConfig {
@@ -489,8 +493,13 @@ export function ResourceScreen({
   headerAction?: ReactNode
 }) {
   const { t, lang } = useT()
-  const { roles } = useAuth()
+  const { roles, allowed } = useAuth()
   const canBackdate = roles.some((r) => BACKDATE_ROLES.includes(r))
+  // the form's fields this user may use (a Guest link needs Guest: read)
+  const form = useMemo(
+    () => config.form.filter((f) => !f.perm || allowed(f.perm[0], f.perm[1])),
+    [config.form, allowed],
+  )
   const [rows, setRows] = useState<Row[]>([])
   const [editing, setEditing] = useState<Row | "new" | null>(null)
   const [draft, setDraft] = useState<Record<string, unknown>>({})
@@ -635,7 +644,7 @@ export function ResourceScreen({
 
   // load link options and menu master lists once per screen
   useEffect(() => {
-    const links = config.form.filter((f) => f.type === "link" && f.linkDoctype)
+    const links = form.filter((f) => f.type === "link" && f.linkDoctype)
     links.forEach((f) => {
       listResource(f.linkDoctype!, {
         fields: ["name"],
@@ -651,7 +660,7 @@ export function ResourceScreen({
         })),
       )
     })
-    if (config.form.some((f) => f.optionsFrom)) {
+    if (form.some((f) => f.optionsFrom)) {
       call<Record<MenuMasterKey, string[]>>("kamra.settings.menu_masters", {
         property: getCurrentProperty(),
       })
@@ -667,7 +676,7 @@ export function ResourceScreen({
     if (row === "new") {
       // ponytail: transaction dates default to today when notPast is set
       const defaults: Record<string, unknown> = {}
-      for (const spec of config.form) {
+      for (const spec of form) {
         if (spec.type === "date" && spec.notPast) defaults[spec.field] = isoToday()
         if (spec.defaultValue !== undefined) defaults[spec.field] = spec.defaultValue
       }
@@ -677,7 +686,7 @@ export function ResourceScreen({
     }
     // List rows only carry column fields - fetch the full document so
     // form extras (location, slugs, etc.) aren't blank and can't wipe DB values.
-    const secrets = config.form.filter((f) => f.type === "password").map((f) => f.field)
+    const secrets = form.filter((f) => f.type === "password").map((f) => f.field)
     const withoutSecrets = (doc: Row) => {
       const copy: Record<string, unknown> = { ...doc }
       for (const field of secrets) delete copy[field]
@@ -698,7 +707,7 @@ export function ResourceScreen({
   async function save() {
     setBusy(true)
     try {
-      const payload = formPayload(config.form, draft, editing === "new" ? null : loaded)
+      const payload = formPayload(form, draft, editing === "new" ? null : loaded)
       if (config.propertyScoped) payload.property = getCurrentProperty()
       if (editing === "new") {
         await createResource(config.doctype, payload)
@@ -1016,7 +1025,7 @@ export function ResourceScreen({
           ) : (
             <div className="space-y-4">
               <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
-                {config.form.filter(spec => spec.dependsOn ? spec.dependsOn(draft) : true).map((spec) => {
+                {form.filter(spec => spec.dependsOn ? spec.dependsOn(draft) : true).map((spec) => {
                   const node = spec.type === "choice_groups" ? (
                     // a row of ticks, not one input: no <label> around it, or a click on any pill would hit the first
                     <div className="block sm:col-span-2">

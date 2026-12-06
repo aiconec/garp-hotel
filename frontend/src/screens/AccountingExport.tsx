@@ -17,6 +17,8 @@ interface ExportData {
   components: string[]
   tax_label: string
   tax_id_label: string
+  /** "SAC" in India; null where the country codes no services */
+  service_code_label: string | null
   currency: string
   totals: { invoices: number; taxable: number; total_tax: number; grand_total: number }
 }
@@ -64,6 +66,8 @@ function columnsFor(format: string, d: ExportData): Col[] {
     header: compHeader(c),
     pick: (r) => money(r[c]),
   }))
+  // Zoho Books and Tally read their own import columns (GSTIN, HSN/SAC are
+  // their names for them), so those headers stay as the tool expects
   if (format === "zoho")
     return [
       { header: "Invoice Number", pick: (r) => String(r.invoice_number) },
@@ -108,7 +112,10 @@ function columnsFor(format: string, d: ExportData): Col[] {
     { header: d.tax_id_label, pick: (r) => String(r.party_tax_id) },
     { header: "Place of Supply", pick: (r) => String(r.place_of_supply) },
     { header: "Item", pick: (r) => String(r.item ?? "") },
-    { header: "SAC/HSN", pick: (r) => String(r.service_code) },
+    // service codes are India's (SAC/HSN); a country without them has no column
+    ...(d.service_code_label
+      ? [{ header: "SAC/HSN", pick: (r: Row) => String(r.service_code) }]
+      : []),
     { header: "GL Code", pick: (r) => String(r.gl_code ?? "") },
     { header: `${d.tax_label} %`, pick: (r) => String(r.rate ?? "") },
     { header: "Taxable", pick: (r) => money(r.taxable) },

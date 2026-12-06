@@ -30,7 +30,9 @@ export type Lang = string
 // Guest pages keep their own choice: a guest (or staff previewing /book)
 // picking Spanish there must not switch the desk, and the reverse.
 // The SPA is served at /hotel; /kamra is the upstream path kept for old links.
-const GUEST_PAGE = /^(\/(?:hotel|kamra))?\/(book|stay|checkin)(\/|$)/
+// /menu/<outlet> is an old guest QR code (screens/QrMenuRetired); /menu alone
+// is the desk's.
+const GUEST_PAGE = /^(\/(?:hotel|kamra))?\/((book|stay|checkin)(\/|$)|menu\/[^/])/
 const key = () => (GUEST_PAGE.test(window.location.pathname) ? "kamra-guest-lang" : "kamra-lang")
 const known = LANGS.map((l) => l.code)
 

@@ -7332,5 +7332,8 @@
   "Levy name": "ಲೆವಿ ಹೆಸರು",
   "Levy": "ಲೆವಿ",
   "Levy applies to room only": "ಲೆವಿ ರೂಮ್‌ಗೆ ಮಾತ್ರ ಅನ್ವಯಿಸುತ್ತದೆ",
-  "Add {levy}": "{levy} ಸೇರಿಸಿ"
+  "Add {levy}": "{levy} ಸೇರಿಸಿ",
+  "Ordering by QR code is no longer available": "QR ಕೋಡ್ ಮೂಲಕ ಆರ್ಡರ್ ಮಾಡುವುದು ಇನ್ನು ಲಭ್ಯವಿಲ್ಲ",
+  "Please ask a member of our staff to see the menu or to order. We are happy to help.": "ಮೆನು ನೋಡಲು ಅಥವಾ ಆರ್ಡರ್ ಮಾಡಲು ದಯವಿಟ್ಟು ನಮ್ಮ ಸಿಬ್ಬಂದಿಯನ್ನು ಕೇಳಿ. ಸಹಾಯ ಮಾಡಲು ನಮಗೆ ಸಂತೋಷ.",
+  "Online collection uses the payment gateway set under Settings → Payments ({gateways}). Until a gateway is connected, the advance is recorded as due and settled at the desk.": "ಆನ್‌ಲೈನ್ ಸಂಗ್ರಹಕ್ಕೆ Settings → Payments ನಲ್ಲಿ ಹೊಂದಿಸಿದ ಪೇಮೆಂಟ್ ಗೇಟ್‌ವೇ ({gateways}) ಬಳಸಲಾಗುತ್ತದೆ. ಗೇಟ್‌ವೇ ಕನೆಕ್ಟ್ ಆಗುವವರೆಗೆ ಅಡ್ವಾನ್ಸ್ ಅನ್ನು ಬಾಕಿ ಎಂದು ದಾಖಲಿಸಿ ಡೆಸ್ಕ್‌ನಲ್ಲಿ ಸೆಟಲ್ ಮಾಡಲಾಗುತ್ತದೆ."
 }

@@ -6,7 +6,7 @@ export const CARD_NETWORKS = [
 ] as const
 export type CardNetwork = (typeof CARD_NETWORKS)[number]
 
-/** The payment mode that means a card. UPI and the rest are not split by network. */
+/** The payment mode that means a card. A pack's instant mode (UPI, QRIS) and the rest are not split by network. */
 export const isCard = (mode: string) => /^card$/i.test(mode.trim())
 
 /** Why the card details cannot be accepted, or "" when they can. The last 4 digits are optional. */

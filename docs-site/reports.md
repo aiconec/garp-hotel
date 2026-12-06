@@ -244,7 +244,8 @@ and the total. How the rows are laid out depends on the format:
 
 - **Generic CSV** and **Zoho Books** give one row per service code and
   tax rate on each invoice, so a bill with a room, a dinner and laundry
-  has a row for each. Generic CSV adds **Item**, **SAC/HSN**, the tax %,
+  has a row for each. Generic CSV adds **Item**, **SAC/HSN** (only where
+  the country codes its services, as India does), the tax %,
   **Line Total** and **Invoice Total** columns; Zoho Books uses its own
   **Item Name**, **HSN/SAC**, **Item Tax %** and **Item Total**.
 - **Tally** and **ERPNext** give one row per invoice.

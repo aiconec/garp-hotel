@@ -32,7 +32,8 @@ interface Spec {
   label: string
   type?: "text" | "number" | "time" | "check" | "select" | "textarea" | "password" | "image"
   options?: string[]
-  hint?: string
+  /** one line, or several (one per gateway) that are translated one by one */
+  hint?: string | string[]
 }
 
 function Field(props: {
@@ -42,11 +43,12 @@ function Field(props: {
 }) {
   const { t } = useT()
   const { spec, value, onChange } = props
+  const hint = [spec.hint ?? []].flat().map((line) => t(line)).join(" · ")
   if (spec.type === "image")
     return (
       <ImageField
         label={t(spec.label)}
-        hint={(spec.hint ? t(spec.hint) : "")}
+        hint={hint}
         value={String(value ?? "")}
         onChange={onChange}
       />
@@ -61,7 +63,7 @@ function Field(props: {
           onChange={(e) => onChange(e.target.checked ? 1 : 0)}
         />
         {t(spec.label)}
-        {spec.hint && <span className="text-xs text-zinc-400">{t(spec.hint)}</span>}
+        {hint && <span className="text-xs text-zinc-400">{hint}</span>}
       </label>
     )
   return (
@@ -106,8 +108,8 @@ function Field(props: {
           }
         />
       )}
-      {spec.hint && (
-        <span className="mt-0.5 block text-xs text-zinc-400">{t(spec.hint)}</span>
+      {hint && (
+        <span className="mt-0.5 block text-xs text-zinc-400">{hint}</span>
       )}
     </label>
   )
@@ -297,8 +299,35 @@ export function ZatcaCard({ property }: { property: string }) {
   )
 }
 
+type KeyField = "key_id" | "key_secret" | "webhook_secret"
+
+/** Where each gateway's keys come from. A property reads only about the
+ *  gateways its country pack offers: Xendit and Midtrans in Indonesia,
+ *  Razorpay and Cashfree in India. */
+const GATEWAY_KEY_HINTS: Record<string, Partial<Record<KeyField, string>>> = {
+  Razorpay: {
+    key_id: "Razorpay: Account & Settings → API Keys",
+    webhook_secret: "Razorpay: the same secret as on its webhook",
+  },
+  Cashfree: {
+    key_id: "Cashfree: Developers → API Keys (App ID)",
+    webhook_secret: "Cashfree signs with the secret key",
+  },
+  Xendit: {
+    key_id: "Xendit: leave blank",
+    key_secret: "Xendit: the secret API key",
+    webhook_secret: "Xendit: the webhook verification token",
+  },
+  Midtrans: {
+    key_id: "Midtrans: leave blank",
+    key_secret: "Midtrans: the server key",
+    webhook_secret: "Midtrans signs with the server key",
+  },
+}
+
 /** The gateways on offer come from the property's country pack. */
 function gatewaySpecs(gateways: string[]): Spec[] {
+  const hints = (field: KeyField) => gateways.flatMap((g) => GATEWAY_KEY_HINTS[g]?.[field] ?? [])
   return [
     { field: "enabled", label: "Enabled", type: "check" },
     {
@@ -317,19 +346,19 @@ function gatewaySpecs(gateways: string[]): Spec[] {
     {
       field: "key_id",
       label: "Key ID / App ID",
-      hint: "Razorpay: Account & Settings → API Keys. Cashfree: Developers → API Keys (App ID). Xendit and Midtrans: leave blank",
+      hint: hints("key_id"),
     },
     {
       field: "key_secret",
       label: "Key secret / Secret key",
       type: "password",
-      hint: "Xendit: the secret API key. Midtrans: the server key",
+      hint: hints("key_secret"),
     },
     {
       field: "webhook_secret",
       label: "Webhook secret",
       type: "password",
-      hint: "Razorpay: the same secret as on its webhook. Xendit: the webhook verification token. Cashfree and Midtrans sign with the secret key",
+      hint: hints("webhook_secret"),
     },
   ]
 }

@@ -132,7 +132,7 @@ Your name, the time and the reason are saved on the audit, listed under
 the notes, printed in the pack and written to the Activity log. Warnings
 never block: look them over and close.
 
-A cashier can also close their own till on **Finance → My Till**: see
+A cashier can also close their own till on **Finance → POS**: see
 [Billing](/billing#count-the-drawer-and-close-the-till).
 
 ## Close the day

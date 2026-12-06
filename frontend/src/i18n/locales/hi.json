@@ -7332,5 +7332,8 @@
   "{n} not sent": "{n} नहीं भेजे गए",
   "{n} item waiting on {bill} was removed because the bill is closed.": "{bill} का {n} बाकी आइटम हटा दिया गया क्योंकि बिल बंद है।",
   "{n} items waiting on {bill} were removed because the bill is closed.": "{bill} के {n} बाकी आइटम हटा दिए गए क्योंकि बिल बंद है।",
-  "Don't send charges them without sending. They cannot be sent after the bill is closed.": "“न भेजें” उन्हें भेजे बिना चार्ज करता है। बिल बंद होने के बाद उन्हें नहीं भेजा जा सकता।"
+  "Don't send charges them without sending. They cannot be sent after the bill is closed.": "“न भेजें” उन्हें भेजे बिना चार्ज करता है। बिल बंद होने के बाद उन्हें नहीं भेजा जा सकता।",
+  "Ordering by QR code is no longer available": "QR कोड से ऑर्डर करना अब उपलब्ध नहीं है",
+  "Please ask a member of our staff to see the menu or to order. We are happy to help.": "मेन्यू देखने या ऑर्डर करने के लिए कृपया हमारे स्टाफ़ से कहें। हमें आपकी मदद करके खुशी होगी।",
+  "Online collection uses the payment gateway set under Settings → Payments ({gateways}). Until a gateway is connected, the advance is recorded as due and settled at the desk.": "ऑनलाइन कलेक्शन सेटिंग्स → पेमेंट में सेट किए गए पेमेंट गेटवे ({gateways}) का उपयोग करता है। गेटवे जुड़ने तक एडवांस को बकाया के रूप में दर्ज किया जाता है और डेस्क पर सेटल किया जाता है।"
 }
