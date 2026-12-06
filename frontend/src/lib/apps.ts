@@ -163,7 +163,9 @@ export const APPS: AppDef[] = [
       { to: "/end-of-day", label: "Night Audit", icon: MoonStar,
         keywords: EOD_KEYWORDS, group: "Billing" },
       // no group: an unlabelled section at the end
+      // the roles kamra.recreation.desk lets in: not the night auditor
       { to: "/recreation", label: "Recreation", icon: Dumbbell,
+        roles: ["Front Desk", "F&B Manager", "Hotel Admin", "System Manager", "Administrator"],
         keywords: ["Gym", "Pool", "Spa", "Membership", "Walk-in"] },
       { to: "/reports", label: "Reports", icon: ChartLine },
       { to: "/settings/front-desk", label: "Settings", icon: SettingsIcon,
@@ -359,8 +361,10 @@ export const APPS: AppDef[] = [
       { to: "/reports", label: "Reports", icon: ChartLine, group: "Books" },
       { to: "/accounting-export", label: "Accounting Export", icon: FileSpreadsheet, group: "Books",
         perm: ["Folio Ledger Entry", "export_books"] },
-      // Indonesia: the APOA foreign-guest register and the PB1 recap
+      // Indonesia: the APOA foreign-guest register and the PB1 recap; the
+      // roles kamra.api.foreign_guest_register lets in (screens/Compliance.tsx)
       { to: "/compliance", label: "Compliance", icon: ShieldCheck, group: "Books",
+        roles: ["Front Desk", "Finance", "Hotel Admin", "System Manager", "Administrator"],
         keywords: ["APOA", "PB1", "Foreign guests", "Tax recap", "Kepatuhan"] },
       { to: "/settings/finance", label: "Settings", icon: SettingsIcon, group: "Books",
         roles: ["Finance", "Hotel Admin", "System Manager", "Administrator"] },
@@ -514,6 +518,14 @@ export const appPerm = (id: string) => `app_${id.replace(/-/g, "_")}`
 export function itemVisible(item: AppNavItem, roles: string[], can: Can = null): boolean {
   if (item.perm) return hasPerm(can, roles, item.perm[0], item.perm[1], item.roles)
   return !item.roles || item.roles.some((r) => roles.includes(r))
+}
+
+/** Where an app opens for this user: its first page they may see. The first
+ *  page outright can be one they are not given (the Housekeeping Board is
+ *  for supervisors and the desk, not attendants), and opening it only
+ *  earned them a permission error. */
+export function appHome(app: AppDef, roles: string[], can: Can = null): string | undefined {
+  return app.items.find((i) => i.to && itemVisible(i, roles, can))?.to
 }
 
 /** A connected app from the App Registry (kamra.apps.my_apps): an add-on on

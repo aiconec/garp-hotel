@@ -28,6 +28,7 @@ import { Avatar } from "./components/ui/avatar"
 import { Button } from "./components/ui/button"
 import {
   appForPath,
+  appHome,
   useConnectedApps,
   itemVisible,
   visibleApps,
@@ -127,14 +128,15 @@ function useDismiss(
   }, [ref, open, close])
 }
 
-/** An app opens on its first in-app route, and stays the current app there
- *  (state.app) even when another app lists the same page. */
+/** An app opens on its first in-app route this user may see, and stays the
+ *  current app there (state.app) even when another app lists the same page. */
 function useOpenApp(after: () => void) {
   const navigate = useNavigate()
+  const { roles, can } = useAuth()
   return (app: AppDef) => {
     after()
-    const first = app.items.find((i) => i.to)
-    if (first?.to) navigate(first.to, { state: { app: app.id } })
+    const home = appHome(app, roles, can)
+    if (home) navigate(home, { state: { app: app.id } })
   }
 }
 
@@ -626,10 +628,13 @@ export default function AppShell() {
 
   useEffect(() => subscribeRealtime(() => setRefreshKey((k) => k + 1)), [])
 
-  // currency symbol + number locale follow the property's country pack
+  // currency symbol + number locale follow the property's country pack.
+  // Staff only: a unit owner's pages carry their own currency.
+  const seesLocale = allowed("Property", "view_locale")
   useEffect(() => {
+    if (!seesLocale) return
     loadLocale().then(() => setRefreshKey((k) => k + 1))
-  }, [property])
+  }, [property, seesLocale])
 
   function switchProperty(name: string) {
     setCurrentProperty(name)
@@ -645,7 +650,10 @@ export default function AppShell() {
   // which parts of the product this property runs - undefined until it
   // answers, so nothing flashes in and then disappears
   const [modules, setModules] = useState<string[] | undefined>(undefined)
+  // a unit owner has no module list; their one app is always shown
+  const seesModules = allowed("Property", "view_modules")
   useEffect(() => {
+    if (!seesModules) return
     const load = () =>
       enabledModules()
         .then(setModules)
@@ -654,7 +662,7 @@ export default function AppShell() {
     // Settings → Modules switches one on or off without a reload
     window.addEventListener("kamra:modules-changed", load)
     return () => window.removeEventListener("kamra:modules-changed", load)
-  }, [property])
+  }, [property, seesModules])
 
   // the in-app assistant runs only where BizConnect.id switched it on for the site
   const [aiAllowed, setAiAllowed] = useState(false)

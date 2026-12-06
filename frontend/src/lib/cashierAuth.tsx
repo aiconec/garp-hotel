@@ -39,9 +39,10 @@ const Ctx = createContext<CashierAuth | null>(null)
 
 export function CashierAuthProvider({ children }: { children: ReactNode }) {
   useUILanguage()
-  // the PIN status belongs to a signed-in user: asking before login only
-  // earns a 403 from the server
-  const { status: authStatus } = useAuth()
+  // the PIN status belongs to a signed-in user who may use a cashier PIN:
+  // asking before login, or as a unit owner, only earns a 403
+  const { status: authStatus, allowed } = useAuth()
+  const usesPin = allowed("Cashier Session", "use_pin")
   const [status, setStatus] = useState<PinStatus | null>(null)
   const [padOpen, setPadOpen] = useState(false)
   const [padMode, setPadMode] = useState<"unlock" | "enroll">("unlock")
@@ -65,9 +66,9 @@ export function CashierAuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    if (authStatus === "authed") void refresh()
+    if (authStatus === "authed" && usesPin) void refresh()
     else setStatus(null)
-  }, [refresh, authStatus])
+  }, [refresh, authStatus, usesPin])
 
   const finishOk = useCallback(() => {
     setPadOpen(false)

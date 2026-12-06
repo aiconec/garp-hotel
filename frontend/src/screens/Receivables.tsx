@@ -1461,7 +1461,9 @@ type Withheld = {
 }
 
 /** Tax companies withheld from their payments (TDS and the like) that still
- *  waits for its certificate (kamra.receivables.withheld_tax, #521). */
+ *  waits for its certificate (kamra.receivables.withheld_tax, #521). Finance
+ *  and the admins only: the desk sees receivables but not this list, which
+ *  the server refuses them. */
 function WithheldTax({ account }: { account?: string }) {
   useUILanguage()
   const { roles } = useAuth()
@@ -1472,10 +1474,11 @@ function WithheldTax({ account }: { account?: string }) {
   const [period, setPeriod] = useState("")
   const [err, setErr] = useState<string | null>(null)
   const load = useCallback(() => {
+    if (!canRecord) return
     call<{ rows: Withheld[]; total: number }>("kamra.receivables.withheld_tax", { property: getCurrentProperty(), account })
       .then(setData)
       .catch(() => setData(null))
-  }, [account])
+  }, [account, canRecord])
   useEffect(load, [load])
   if (!data?.rows.length) return null
 

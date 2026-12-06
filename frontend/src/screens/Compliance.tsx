@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { Download, ShieldCheck } from "lucide-react"
 
 import { call, getCurrentProperty } from "../lib/api"
+import { useAuth } from "../lib/auth"
 import { serverError } from "../lib/resource"
 import { useLocale, fmtMoney } from "../lib/money"
 import { useT } from "../lib/i18n"
@@ -60,6 +61,11 @@ function downloadCsv(name: string, cols: Col[], rows: Row[], t: (s: string) => s
 }
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10)
+
+// Who the server lets read each register: kamra.api.foreign_guest_register
+// and kamra.api.tax_return. A card is shown only to them.
+const APOA_ROLES = ["Front Desk", "Finance", "Hotel Admin", "System Manager", "Administrator"]
+const PB1_ROLES = ["Finance", "Hotel Admin", "System Manager", "Administrator"]
 
 function useRegister(method: string, property: string, from: string, to: string, on: boolean) {
   const [rows, setRows] = useState<Row[] | null>(null)
@@ -225,8 +231,12 @@ function Pb1Card({ property }: { property: string }) {
 export default function Compliance() {
   const { t } = useT()
   const loc = useLocale()
+  const { roles } = useAuth()
   const property = getCurrentProperty()
   const { guest_report, tax_return } = loc.integrations
+  const seesApoa = guest_report && roles.some((r) => APOA_ROLES.includes(r))
+  // the PB1 worksheet is the Indonesian return; India's GSTR-1 has its own shape
+  const seesPb1 = tax_return && guest_report && roles.some((r) => PB1_ROLES.includes(r))
   return (
     <div className="space-y-5">
       <header className="flex items-center gap-2">
@@ -238,9 +248,8 @@ export default function Compliance() {
           {t("No statutory registers are set up for this property's country.")}
         </p>
       )}
-      {guest_report && <ApoaCard property={property} />}
-      {/* the PB1 worksheet is the Indonesian return; India's GSTR-1 has its own shape */}
-      {tax_return && guest_report && <Pb1Card property={property} />}
+      {seesApoa && <ApoaCard property={property} />}
+      {seesPb1 && <Pb1Card property={property} />}
     </div>
   )
 }
