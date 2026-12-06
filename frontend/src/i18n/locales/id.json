@@ -2070,5 +2070,12 @@
   "Finance · All POS": "Keuangan · Semua POS",
   "Open / close POS": "Buka / tutup POS",
   "Ordering by QR code is no longer available": "Pemesanan lewat kode QR sudah tidak tersedia",
-  "Please ask a member of our staff to see the menu or to order. We are happy to help.": "Silakan minta staf kami untuk melihat menu atau memesan. Dengan senang hati kami bantu."
+  "Please ask a member of our staff to see the menu or to order. We are happy to help.": "Silakan minta staf kami untuk melihat menu atau memesan. Dengan senang hati kami bantu.",
+  "Online collection uses the payment gateway set under Settings → Payments ({gateways}). Until a gateway is connected, the advance is recorded as due and settled at the desk.": "Penagihan online memakai payment gateway yang diatur di Pengaturan → Pembayaran ({gateways}). Sampai gateway terhubung, uang muka dicatat sebagai terutang dan dilunasi di resepsionis.",
+  "Xendit: leave blank": "Xendit: kosongkan",
+  "Xendit: the secret API key": "Xendit: secret API key",
+  "Xendit: the webhook verification token": "Xendit: token verifikasi webhook",
+  "Midtrans: leave blank": "Midtrans: kosongkan",
+  "Midtrans: the server key": "Midtrans: server key",
+  "Midtrans signs with the server key": "Midtrans menandatangani dengan server key"
 }

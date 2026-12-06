@@ -139,7 +139,8 @@ interface InvoiceData {
     amount_in_words: string
     footer: string | null
     invoice_footer?: string | null
-    service_code_label: string
+    /** "SAC" in India; null where the country codes no services */
+    service_code_label: string | null
   }
   /** Charges with the service code the tax authority expects per LINE -
    *  a room night, a restaurant cover and a laundry bag are three
@@ -453,6 +454,9 @@ export default function FolioView() {
   // a bill with no tax on any line prints no tax columns or totals
   const taxed = Number(folio.tax_total) !== 0 ||
     folio.charges.some((c) => Number(c.gst_rate) !== 0 || Number(c.gst_amount) !== 0)
+  // the printed service-code column is the country pack's (India: SAC); a
+  // country that codes no services prints none
+  const serviceCodeLabel = doc?.service_code_label
   const open = folio.status === "Open"
 
   return (
@@ -1136,9 +1140,9 @@ export default function FolioView() {
                       )}
                       <th className="py-2 pr-3">{t("Date")}</th>
                       <th className="py-2 pr-3">{t("Item")}</th>
-                      <th className="hidden py-2 pr-3 print:table-cell">
-                        {doc?.service_code_label ?? t("SAC")}
-                      </th>
+                      {serviceCodeLabel && (
+                        <th className="hidden py-2 pr-3 print:table-cell">{serviceCodeLabel}</th>
+                      )}
                       <th className="py-2 pr-3 text-right">{t("Amount {cur}", { cur: cur() })}</th>
                       {taxed && <th className="py-2 pr-3 text-right">{taxLabel()} %</th>}
                       {taxed && <th className="py-2 pr-3 text-right">{taxLabel()} {cur()}</th>}
@@ -1191,9 +1195,11 @@ export default function FolioView() {
                               </Link>
                             )}
                           </td>
-                          <td className="hidden py-2 pr-3 font-mono text-xs text-zinc-400 print:table-cell">
-                            {lines.find((l) => l.row === c.name)?.service_code ?? ""}
-                          </td>
+                          {serviceCodeLabel && (
+                            <td className="hidden py-2 pr-3 font-mono text-xs text-zinc-400 print:table-cell">
+                              {lines.find((l) => l.row === c.name)?.service_code ?? ""}
+                            </td>
+                          )}
                           <td className="py-2 pr-3 text-right">{inr(c.amount)}</td>
                           {taxed && <td className="py-2 pr-3 text-right">{c.gst_rate}%</td>}
                           {taxed && <td className="py-2 pr-3 text-right">{inr(c.gst_amount)}</td>}

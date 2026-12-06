@@ -84,6 +84,17 @@ class TestIndonesiaPaymentModes(unittest.TestCase):
 			pos._assert_outlet_mode("P", "Bank Transfer")
 
 
+class TestServiceCodeColumn(unittest.TestCase):
+	"""India codes each supply on a bill (SAC); Indonesia codes none, so its
+	folio print, banquet documents and accounting export carry no
+	service-code column instead of India's heading over empty cells."""
+
+	def test_only_a_country_that_codes_its_services_names_the_column(self):
+		prop = frappe._dict(name="P", state="Bali", city="Denpasar")
+		self.assertEqual(localization.service_code_label(india.invoice_context(prop)), "SAC")
+		self.assertIsNone(localization.service_code_label(indonesia.invoice_context(prop)))
+
+
 class TestModesFitTheirDoctypes(unittest.TestCase):
 	"""A mode a pack offers has to be an option on the field that stores it,
 	or saving the payment fails. The POS list was once held to Cash, Card and

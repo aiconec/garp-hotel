@@ -22,8 +22,8 @@ import {
 } from "lucide-react"
 
 import type { BookingOptions, ReservationRow, Snapshot } from "../lib/api"
-import { t as translate } from "../lib/i18n"
-import { cur, moneyLocale } from "../lib/money"
+import { orList, t as translate } from "../lib/i18n"
+import { cur, locale, moneyLocale } from "../lib/money"
 import type { BookingInitial } from "../AppShell"
 import type { AgentCard } from "./AgentCards"
 
@@ -129,6 +129,14 @@ export interface Tile {
   icon: LucideIcon
 }
 
+/** The ways to pay this property's desk takes, from its country pack (UPI
+ *  in India, QRIS in Indonesia); until the pack answers, the three every
+ *  country has. */
+function payModes(): string[] {
+  const modes = locale().payment_modes
+  return modes.length ? modes : ["Cash", "Card", "Bank Transfer"]
+}
+
 /** Everything the agent can walk someone through, in desk order. */
 export function menuTiles(): Tile[] {
   return [
@@ -145,7 +153,7 @@ export function menuTiles(): Tile[] {
     { id: "change", icon: CalendarClock, label: translate("Change a stay"),
       hint: translate("Extra night, new dates, another room") },
     { id: "payment", icon: Wallet, label: translate("Take a payment"),
-      hint: translate("Cash, UPI, card or bank") },
+      hint: orList(payModes().map((m) => translate(m))) },
     { id: "order", icon: UtensilsCrossed, label: translate("Food order"),
       hint: translate("Room service or a table, straight to the kitchen") },
     { id: "charge", icon: ReceiptText, label: translate("Add a charge"),
@@ -438,7 +446,7 @@ export function flows(): Record<FlowId, Flow> {
         key: "mode",
         load: async () => ({
           ask: translate("How did they pay?"),
-          choices: ["Cash", "UPI", "Card", "Bank"].map((m) => ({ label: translate(m), value: m })),
+          choices: payModes().map((m) => ({ label: translate(m), value: m })),
         }),
       },
     ],

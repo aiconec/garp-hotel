@@ -54,6 +54,12 @@ export function tn(n: number, one: string, other: string, vars?: Vars): string {
   return t(pluralForm(n, one, other), { n, ...vars })
 }
 
+/** "A, B or C" in the UI language: the choices a property's country pack
+ *  offers (its payment gateways, its ways to pay), named in a sentence. */
+export function orList(items: string[]): string {
+  return new Intl.ListFormat(getLang(), { type: "disjunction" }).format(items)
+}
+
 const subscribe = (onChange: () => void) => {
   window.addEventListener("kamra:lang", onChange)
   return () => window.removeEventListener("kamra:lang", onChange)

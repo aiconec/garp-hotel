@@ -3756,8 +3756,7 @@ def folio_invoice(folio: str):
 			# the hotel's own lines under the statutory one - CIN, bank
 			# details for a transfer
 			"invoice_footer": prop.get("invoice_footer"),
-			"service_code_label": (_loc_ctx.get("service_code") or {}).get(
-				"label", "SAC"),
+			"service_code_label": loc.service_code_label(_loc_ctx),
 		},
 		"property": {
 			"name": prop.property_name, "legal_name": prop.legal_name,

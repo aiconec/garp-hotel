@@ -1126,7 +1126,8 @@ export interface BanquetDocument {
     valid_till: string | null
     beo_number: string | null
     amount_in_words: string
-    service_code_label: string
+    /** "SAC" in India; null where the country codes no services */
+    service_code_label: string | null
     footer: string | null
     invoice_footer?: string | null
     place_of_supply: string | null

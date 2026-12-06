@@ -522,13 +522,16 @@ function Lines({ doc, showsMoney }: { doc: Doc; showsMoney: boolean }) {
   if (all.length === 0) return null
   // no tax column on a document none of whose lines is taxed
   const taxed = Number(doc.totals.tax) !== 0
+  // the country pack's service-code column (India: SAC); none where the
+  // country codes no services
+  const codes = showsMoney && !!doc.header.service_code_label
   return (
     <Section title={(showsMoney ? translate("Charges") : translate("What's included"))}>
       <table className="w-full">
         <thead>
           <tr className="border-b border-zinc-200 text-left text-xs uppercase tracking-wider text-zinc-400">
             <th className="py-1.5 font-medium">{translate("Item")}</th>
-            {showsMoney && (
+            {codes && (
               <th className="py-1.5 font-medium">
                 {doc.header.service_code_label}
               </th>
@@ -560,7 +563,7 @@ function Lines({ doc, showsMoney }: { doc: Doc; showsMoney: boolean }) {
                   <p className="text-xs text-zinc-400">{l.notes}</p>
                 )}
               </td>
-              {showsMoney && (
+              {codes && (
                 <td className="py-1.5 font-mono text-[11px] text-zinc-400">
                   {l.service_code ?? ""}
                 </td>

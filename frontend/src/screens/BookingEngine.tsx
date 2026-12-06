@@ -9,8 +9,8 @@ import { PRESETS, accentHex } from "../lib/accents"
 import { serverError, updateResource } from "../lib/resource"
 import { Button } from "../components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
-import { cur } from "../lib/money"
-import { useOfferedLanguages, t as translate, useUILanguage } from "../lib/i18n"
+import { cur, useLocale } from "../lib/money"
+import { orList, useOfferedLanguages, t as translate, useUILanguage } from "../lib/i18n"
 
 type Doc = Record<string, any>
 
@@ -24,6 +24,9 @@ const isVideo = (u: string) =>
 export default function BookingEngine() {
   useUILanguage()
   const offered = useOfferedLanguages()
+  // the online gateways this property's country pack offers (India: Razorpay,
+  // Cashfree; Indonesia: Xendit, Midtrans)
+  const gateways = useLocale().integrations.payment_gateways
   const property = getCurrentProperty()
   const { section = "profile" } = useParams()
 
@@ -587,7 +590,11 @@ export default function BookingEngine() {
                       />
                     </label>
                   )}
-                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">{translate("Online collection uses the payment gateway set under Settings → Payments, where your country offers one (India: Razorpay or Cashfree). Until a gateway is connected, the advance is recorded as due and settled at the desk.")}</div>
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    {gateways.length
+                      ? translate("Online collection uses the payment gateway set under Settings → Payments ({gateways}). Until a gateway is connected, the advance is recorded as due and settled at the desk.", { gateways: orList(gateways) })
+                      : translate("Online payment links are not available for this country yet. Take payments at the desk.")}
+                  </div>
                 </div>
               )}
 

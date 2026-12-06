@@ -7334,5 +7334,6 @@
   "{n} items waiting on {bill} were removed because the bill is closed.": "பில் மூடப்பட்டதால் {bill} இல் காத்திருந்த {n} உருப்படிகள் நீக்கப்பட்டன.",
   "Don't send charges them without sending. They cannot be sent after the bill is closed.": "“அனுப்ப வேண்டாம்” என்பது அவற்றை அனுப்பாமலே கட்டணம் விதிக்கும். பில் மூடப்பட்ட பிறகு அவற்றை அனுப்ப முடியாது.",
   "Ordering by QR code is no longer available": "QR குறியீடு மூலம் ஆர்டர் செய்வது இனி கிடைக்காது",
-  "Please ask a member of our staff to see the menu or to order. We are happy to help.": "மெனுவைப் பார்க்க அல்லது ஆர்டர் செய்ய எங்கள் ஊழியரிடம் கேளுங்கள். உதவ மகிழ்ச்சியடைகிறோம்."
+  "Please ask a member of our staff to see the menu or to order. We are happy to help.": "மெனுவைப் பார்க்க அல்லது ஆர்டர் செய்ய எங்கள் ஊழியரிடம் கேளுங்கள். உதவ மகிழ்ச்சியடைகிறோம்.",
+  "Online collection uses the payment gateway set under Settings → Payments ({gateways}). Until a gateway is connected, the advance is recorded as due and settled at the desk.": "Settings → Payments என்பதில் அமைக்கப்பட்ட பேமெண்ட் கேட்வேயை ({gateways}) ஆன்லைன் வசூல் பயன்படுத்தும். கேட்வே இணைக்கப்படும் வரை, முன்பணம் நிலுவையாகப் பதிவுசெய்யப்பட்டு Front Desk-இல் செட்டில் செய்யப்படும்."
 }
