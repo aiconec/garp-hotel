@@ -7353,5 +7353,7 @@
   "Finance · POS": "المالية · نقطة البيع",
   "Finance · All POS": "المالية · كل نقاط البيع",
   "All POS": "كل نقاط البيع",
-  "Open / close POS": "فتح / إغلاق نقطة البيع"
+  "Open / close POS": "فتح / إغلاق نقطة البيع",
+  "Ordering by QR code is no longer available": "لم يعد الطلب عبر رمز QR متاحًا",
+  "Please ask a member of our staff to see the menu or to order. We are happy to help.": "يرجى طلب المساعدة من أحد موظفينا للاطلاع على القائمة أو للطلب. يسعدنا مساعدتك."
 }

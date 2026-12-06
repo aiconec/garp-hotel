@@ -7332,5 +7332,7 @@
   "{n} not sent": "{n} அனுப்பப்படவில்லை",
   "{n} item waiting on {bill} was removed because the bill is closed.": "பில் மூடப்பட்டதால் {bill} இல் காத்திருந்த {n} உருப்படி நீக்கப்பட்டது.",
   "{n} items waiting on {bill} were removed because the bill is closed.": "பில் மூடப்பட்டதால் {bill} இல் காத்திருந்த {n} உருப்படிகள் நீக்கப்பட்டன.",
-  "Don't send charges them without sending. They cannot be sent after the bill is closed.": "“அனுப்ப வேண்டாம்” என்பது அவற்றை அனுப்பாமலே கட்டணம் விதிக்கும். பில் மூடப்பட்ட பிறகு அவற்றை அனுப்ப முடியாது."
+  "Don't send charges them without sending. They cannot be sent after the bill is closed.": "“அனுப்ப வேண்டாம்” என்பது அவற்றை அனுப்பாமலே கட்டணம் விதிக்கும். பில் மூடப்பட்ட பிறகு அவற்றை அனுப்ப முடியாது.",
+  "Ordering by QR code is no longer available": "QR குறியீடு மூலம் ஆர்டர் செய்வது இனி கிடைக்காது",
+  "Please ask a member of our staff to see the menu or to order. We are happy to help.": "மெனுவைப் பார்க்க அல்லது ஆர்டர் செய்ய எங்கள் ஊழியரிடம் கேளுங்கள். உதவ மகிழ்ச்சியடைகிறோம்."
 }

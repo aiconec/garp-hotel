@@ -2068,5 +2068,7 @@
   "Posts against this property's open till. Open the POS first if the drawer is closed.": "Diposting ke kas yang terbuka di properti ini. Buka POS terlebih dahulu jika laci kas tertutup.",
   "Finance · POS": "Keuangan · POS",
   "Finance · All POS": "Keuangan · Semua POS",
-  "Open / close POS": "Buka / tutup POS"
+  "Open / close POS": "Buka / tutup POS",
+  "Ordering by QR code is no longer available": "Pemesanan lewat kode QR sudah tidak tersedia",
+  "Please ask a member of our staff to see the menu or to order. We are happy to help.": "Silakan minta staf kami untuk melihat menu atau memesan. Dengan senang hati kami bantu."
 }

@@ -23,6 +23,7 @@ const AuditPack = lazy(() => import("./screens/AuditPack"))
 const PublicBooking = lazy(() => import("./screens/PublicBooking"))
 const PublicListing = lazy(() => import("./screens/PublicListing"))
 const PublicCheckin = lazy(() => import("./screens/PublicCheckin"))
+const QrMenuRetired = lazy(() => import("./screens/QrMenuRetired"))
 const FolioView = lazy(() => import("./screens/FolioView"))
 const GuestJourney = lazy(() => import("./screens/GuestJourney"))
 const HkApp = lazy(() => import("./screens/HkApp"))
@@ -203,6 +204,10 @@ export default function App() {
         <Route path="checkin/:token" element={<PublicCheckin />} />
         {/* housekeeping phone app - share the /hk URL with the HK team */}
         <Route path="hk" element={<HkApp />} />
+        {/* printed table/room QR codes from before QR ordering was retired
+            (/menu/<outlet>?table=… or ?room=…): tell the guest to ask staff.
+            /menu alone is the desk's, below. */}
+        <Route path="menu/:outlet" element={<QrMenuRetired />} />
         {/* dedicated login route so signing out changes the URL */}
         <Route path="login" element={<LoginPage />} />
         {/* password reset email lands on /update-password?key=… (redirected

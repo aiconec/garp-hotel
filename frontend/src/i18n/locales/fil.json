@@ -1097,5 +1097,7 @@
   "Visa number": "Numero ng visa",
   "Visa type": "Uri ng visa",
   "e-Visa": "e-Visa",
-  "New visa number (leave empty to keep)": "Bagong numero ng visa (iwanang blangko para panatilihin)"
+  "New visa number (leave empty to keep)": "Bagong numero ng visa (iwanang blangko para panatilihin)",
+  "Ordering by QR code is no longer available": "Hindi na puwedeng mag-order gamit ang QR code",
+  "Please ask a member of our staff to see the menu or to order. We are happy to help.": "Pakitanong ang aming staff para makita ang menu o makapag-order. Ikinagagalak naming tumulong."
 }

@@ -4794,6 +4794,7 @@ Ordered,Ordered,طُلب,Pedido,Encomendado,已下单,screens/Kitchen.tsx,,trans
 Ordered {time},Ordered {time},طُلب {time},Pedido {time},Pedido {time},{time} 已下单,screens/pos/PosSidePanel.tsx,time,translated
 Ordered at,Ordered at,وقت الطلب,Pedido a las,Pedido às,下单时间,,,translated
 Ordered on the night,Ordered on the night,طُلب خلال المناسبة,Pedidos durante el evento,Encomendado na noite,当晚下单,screens/banquet/Economics.tsx,,translated
+Ordering by QR code is no longer available,Ordering by QR code is no longer available,لم يعد الطلب عبر رمز QR متاحًا,Ya no es posible pedir con el código QR,Não é mais possível fazer pedidos pelo código QR,已不再支持扫码点餐,screens/QrMenuRetired.tsx,,translated
 Orders,Orders,الطلبات,Pedidos,Encomendas,订单,screens/POS.tsx; screens/pos/PosSidePanel.tsx,,translated
 Orders by status,Orders by status,الطلبات حسب الحالة,Pedidos por estado,Pedidos por status,按状态统计订单,,,translated
 Orders history,Orders history,سجل الطلبات,Historial de pedidos,Histórico de pedidos,订单历史,screens/pos/PosSidePanel.tsx,,translated
@@ -5117,6 +5118,7 @@ Plated {time},Plated {time},جُهّز {time},Emplatado {time},Empratado {time},
 Plated at,Plated at,وقت التجهيز,Emplatado a las,Empratado às,装盘时间,,,translated
 Plated to pickup minutes,Plated to pickup minutes,دقائق من التجهيز إلى الاستلام,Minutos del emplatado a la recogida,Minutos do empratado à retirada,装盘至取餐（分钟）,,,translated
 Play a sound with those alerts.,Play a sound with those alerts.,شغّل صوتًا مع هذه التنبيهات.,Reproduce un sonido con esas alertas.,Reproduza um som com esses alertas.,这些提醒同时播放提示音。,components/AlertSettings.tsx,,translated
+Please ask a member of our staff to see the menu or to order. We are happy to help.,Please ask a member of our staff to see the menu or to order. We are happy to help.,يرجى طلب المساعدة من أحد موظفينا للاطلاع على القائمة أو للطلب. يسعدنا مساعدتك.,Pide a nuestro personal que te muestre la carta o tome tu pedido. Estaremos encantados de ayudarte.,Peça à nossa equipe para ver o cardápio ou fazer seu pedido. Teremos prazer em ajudar.,请联系我们的工作人员查看菜单或点餐，我们很乐意为您服务。,screens/QrMenuRetired.tsx,,translated
 Please keep the cancellation number,Please keep the cancellation number,يرجى الاحتفاظ برقم الإلغاء,Conserve el número de cancelación,Guarde o número de cancelamento,请保留取消编号,screens/CancellationLetter.tsx,,translated
 Please select all {n} rooms to continue,Please select all {n} rooms to continue,,Por favor seleccione todas las {n} habitaciones para continuar,Selecione todos os {n} quartos para continuar,,screens/PublicBooking.tsx,n,needs_translation
 "Please try again in a few minutes, or contact the property directly.","Please try again in a few minutes, or contact the property directly.",يُرجى المحاولة مجددًا بعد بضع دقائق، أو التواصل مع العقار مباشرة.,Inténtelo de nuevo en unos minutos o contacte directamente con el alojamiento.,Tente novamente dentro de alguns minutos ou contacte diretamente o alojamento.,请几分钟后重试，或直接联系酒店。,screens/PublicBooking.tsx,,translated
