@@ -88,6 +88,7 @@ export default function Billing() {
       filters: [["property", "=", getCurrentProperty()]],
       orderBy: "modified desc",
     }).then((rows) => {
+      if (seq !== loadSeq.current) return // a newer load is on its way
       setFolios(rows)
       // the room column is a lookup aid: if it fails, the list still works
       // and the column shows "-"
@@ -241,16 +242,19 @@ export default function Billing() {
                     onClick={() => navigate(`/billing/${encodeURIComponent(f.name)}`)}
                   >
                     <td className="whitespace-nowrap py-2.5 pr-4 font-semibold">
+                      {roomOf ? (roomOf[String(f.reservation ?? "")] ?? "-") : "…"}
+                    </td>
+                    <td className="whitespace-nowrap py-2.5 pr-4 font-medium">
+                      {/* the guest name is the link: it reads well to a screen
+                          reader and lets keyboard users open the folio */}
                       <Link
                         to={`/billing/${encodeURIComponent(f.name)}`}
                         onClick={(e) => e.stopPropagation()}
                         className="rounded hover:underline focus-visible:outline-2 focus-visible:outline-brand-600"
-                        title={f.name}
                       >
-                        {roomOf ? (roomOf[String(f.reservation ?? "")] ?? "-") : "…"}
+                        {String(f.guest_name || f.name)}
                       </Link>
                     </td>
-                    <td className="whitespace-nowrap py-2.5 pr-4 font-medium">{String(f.guest_name ?? "-")}</td>
                     <td className="whitespace-nowrap py-2.5 pr-4">
                       <Badge tone={f.status === "Open" ? "amber" : "green"}>
                         {t(String(f.status))}
