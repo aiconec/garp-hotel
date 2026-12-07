@@ -18,6 +18,8 @@ import os
 
 import frappe
 
+from kamra.install import HOTEL_MARK_URL
+
 
 def execute():
 	"""Entry: ``bench --site <site> execute kamra.scripts.first_boot.execute``."""
@@ -35,7 +37,7 @@ def _set_home_to_kamra():
 	ws = frappe.get_doc("Website Settings")
 	changed = False
 	if not ws.favicon:
-		ws.favicon = "/assets/kamra/kamra-mark.svg"
+		ws.favicon = HOTEL_MARK_URL
 		changed = True
 	# Frappe serves www/kamra.py at /kamra; home_page is the route name.
 	if (ws.home_page or "").strip() in ("", "login", "me", "index"):
