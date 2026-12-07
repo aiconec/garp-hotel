@@ -1,7 +1,7 @@
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { MoonStar } from "lucide-react"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { call, getCurrentProperty } from "../lib/api"
 import { listResource, type Row } from "../lib/resource"
 import { auditHistory, type RunRow } from "../lib/eod"
@@ -41,14 +41,45 @@ type GuestOwing = {
   status: string; check_in_date: string; check_out_date: string
 }
 
+/** Room number per reservation for the folios shown. A folio without a
+ *  stay (walk-in restaurant, city ledger) simply has none. */
+async function roomNumbers(folios: Row[]): Promise<Record<string, string>> {
+  const stays = [...new Set(folios.map((f) => String(f.reservation ?? "")).filter(Boolean))]
+  if (!stays.length) return {}
+  const reservations = await listResource("Reservation", {
+    fields: ["name", "room"],
+    filters: [["name", "in", stays]],
+    limit: stays.length,
+  })
+  const roomIds = [...new Set(reservations.map((r) => String(r.room ?? "")).filter(Boolean))]
+  if (!roomIds.length) return {}
+  const rooms = await listResource("Room", {
+    fields: ["name", "room_number"],
+    filters: [["name", "in", roomIds]],
+    limit: roomIds.length,
+  })
+  const numberOf = new Map(rooms.map((r) => [r.name, String(r.room_number ?? "")]))
+  const out: Record<string, string> = {}
+  for (const r of reservations) {
+    const n = numberOf.get(String(r.room ?? ""))
+    if (n) out[r.name] = n
+  }
+  return out
+}
+
 export default function Billing() {
   const { t, tn } = useT()
   const [folios, setFolios] = useState<Row[]>([])
+  // reservation -> room number: the desk finds a bill by room, not folio id
+  // null while loading, so "-" only ever means "no room on this stay"
+  const [roomOf, setRoomOf] = useState<Record<string, string> | null>(null)
+  const loadSeq = useRef(0)
   const [auditRuns, setAuditRuns] = useState<RunRow[]>([])
   const [owing, setOwing] = useState<GuestOwing[]>([])
   const navigate = useNavigate()
 
   const load = useCallback(() => {
+    const seq = ++loadSeq.current
     listResource("Folio", {
       fields: [
         "name", "guest_name", "reservation", "status", "invoice_number",
@@ -56,7 +87,16 @@ export default function Billing() {
       ],
       filters: [["property", "=", getCurrentProperty()]],
       orderBy: "modified desc",
-    }).then(setFolios)
+    }).then((rows) => {
+      if (seq !== loadSeq.current) return // a newer load is on its way
+      setFolios(rows)
+      // the room column is a lookup aid: if it fails, the list still works
+      // and the column shows "-"
+      setRoomOf(null)
+      roomNumbers(rows)
+        .catch(() => ({}))
+        .then((map) => { if (seq === loadSeq.current) setRoomOf(map) })
+    })
     // departed guests who still owe: the desk chases these, not credit control
     call<GuestOwing[]>("kamra.receivables.guests_owing", { property: getCurrentProperty() })
       .then(setOwing).catch(() => setOwing([]))
@@ -183,13 +223,14 @@ export default function Billing() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-zinc-200 text-left text-xs font-medium uppercase tracking-wider text-zinc-500">
-                  <th className="py-2 pr-4">{t("Folio")}</th>
+                  <th className="py-2 pr-4">{t("Room")}</th>
                   <th className="py-2 pr-4">{t("Guest")}</th>
                   <th className="py-2 pr-4">{t("Status")}</th>
-                  <th className="py-2 pr-4">{t("Invoice")}</th>
                   <th className="py-2 pr-4">{t("Total {cur}", { cur: cur() })}</th>
                   <th className="py-2 pr-4">{t("Paid {cur}", { cur: cur() })}</th>
                   <th className="py-2 pr-4">{t("Balance {cur}", { cur: cur() })}</th>
+                  <th className="py-2 pr-4">{t("Folio")}</th>
+                  <th className="py-2 pr-4">{t("Invoice")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -200,15 +241,24 @@ export default function Billing() {
                     data-tour="billing-folio-row"
                     onClick={() => navigate(`/billing/${encodeURIComponent(f.name)}`)}
                   >
-                    <td className="whitespace-nowrap py-2.5 pr-4 font-medium">{f.name}</td>
-                    <td className="whitespace-nowrap py-2.5 pr-4">{String(f.guest_name ?? "-")}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-4 font-semibold">
+                      {roomOf ? (roomOf[String(f.reservation ?? "")] ?? "-") : "…"}
+                    </td>
+                    <td className="whitespace-nowrap py-2.5 pr-4 font-medium">
+                      {/* the guest name is the link: it reads well to a screen
+                          reader and lets keyboard users open the folio */}
+                      <Link
+                        to={`/billing/${encodeURIComponent(f.name)}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded hover:underline focus-visible:outline-2 focus-visible:outline-brand-600"
+                      >
+                        {String(f.guest_name || f.name)}
+                      </Link>
+                    </td>
                     <td className="whitespace-nowrap py-2.5 pr-4">
                       <Badge tone={f.status === "Open" ? "amber" : "green"}>
                         {t(String(f.status))}
                       </Badge>
-                    </td>
-                    <td className="whitespace-nowrap py-2.5 pr-4 text-zinc-500">
-                      {String(f.invoice_number ?? "-")}
                     </td>
                     <td className="whitespace-nowrap py-2.5 pr-4">{cur()}{inr(f.grand_total)}</td>
                     <td className="whitespace-nowrap py-2.5 pr-4">{cur()}{inr(f.payments_total)}</td>
@@ -219,11 +269,15 @@ export default function Billing() {
                         <span className="text-emerald-600">{cur()}0</span>
                       )}
                     </td>
+                    <td className="whitespace-nowrap py-2.5 pr-4 text-xs text-zinc-500">{f.name}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-4 text-zinc-500">
+                      {String(f.invoice_number ?? "-")}
+                    </td>
                   </tr>
                 ))}
                 {folios.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="py-6 text-center text-zinc-400">
+                    <td colSpan={8} className="py-6 text-center text-zinc-400">
                       {t("No folios yet - they open automatically at check-in.")}
                     </td>
                   </tr>

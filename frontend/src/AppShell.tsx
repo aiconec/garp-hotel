@@ -203,7 +203,7 @@ function AccountMenu({
         <span className="hidden min-w-0 truncate text-xs font-medium sm:inline">
           {user}
         </span>
-        <ChevronDown className="size-3.5 shrink-0 text-zinc-400" aria-hidden />
+        <ChevronDown className="hidden size-3.5 shrink-0 text-zinc-400 sm:block" aria-hidden />
       </button>
       {open && (
         <div
@@ -331,14 +331,17 @@ function LanguageToggle() {
   return (
     <label
       title={t("Language")}
-      className="flex items-center gap-1 rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+      className="relative flex items-center gap-1 rounded-lg p-1.5 text-zinc-400 focus-within:ring-2 focus-within:ring-brand-600 hover:bg-zinc-100 hover:text-zinc-700"
     >
       <Globe className="size-4 shrink-0" aria-hidden />
+      {/* phones: only the globe shows; the (invisible) select still covers
+          it, so tapping it opens the language list. Keeps the top bar to
+          one row at 320px (WCAG 1.4.10 Reflow). */}
       <select
         aria-label={t("Language")}
         value={lang}
         onChange={(e) => setLang(e.target.value)}
-        className="max-w-[6rem] cursor-pointer bg-transparent text-xs outline-none"
+        className="max-w-[6rem] cursor-pointer bg-transparent text-xs outline-none max-sm:absolute max-sm:inset-0 max-sm:max-w-none max-sm:opacity-0"
       >
         {langs.map((l) => (
           <option key={l.code} value={l.code}>
@@ -925,7 +928,7 @@ export default function AppShell() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {!kiosk && (
-        <header className="sticky top-0 z-40 flex min-w-0 items-center gap-2 border-b border-zinc-200 bg-white/90 px-3 py-2.5 backdrop-blur sm:px-4">
+        <header className="sticky top-0 z-40 flex min-w-0 items-center gap-1 border-b border-zinc-200 bg-white/90 px-3 py-2.5 backdrop-blur sm:gap-2 sm:px-4">
           <button
             type="button"
             className={cn("grid size-8 shrink-0 place-items-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800", rail.hide)}
@@ -940,7 +943,7 @@ export default function AppShell() {
           <AppSwitcher apps={apps} current={currentApp ?? apps[0]} className={rail.hide} />
           {properties.length > 1 ? (
             <select
-              className="min-w-[5rem] max-w-[40vw] truncate rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm font-medium focus:outline-2 focus:outline-brand-600 sm:max-w-[15rem] xl:max-w-[18rem]"
+              className="min-w-[4.5rem] max-w-[40vw] grow-[3] truncate rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm font-medium focus:outline-2 focus:outline-brand-600 sm:max-w-[15rem] sm:flex-none xl:max-w-[18rem]"
               value={property}
               onChange={(e) => switchProperty(e.target.value)}
               data-tour="property"
@@ -974,7 +977,7 @@ export default function AppShell() {
               <Search className="size-4" aria-hidden />
             </button>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-3">
             <NotificationBell property={property} />
             <LanguageToggle />
             {user ? <AccountMenu user={user} onSignOut={signOut} /> : null}
