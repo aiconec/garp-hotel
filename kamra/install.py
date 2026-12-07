@@ -3,6 +3,10 @@ import frappe
 AGENT_EMAIL = "agent@kamra.local"
 AGENT_ROLE = "Hotel Agent"
 
+# The hotel mark that Desk serves from kamra/public. hooks.py repeats it as a
+# literal, because hooks are plain data.
+HOTEL_MARK_URL = "/assets/kamra/hotel-mark.svg"
+
 
 # business roles a hotel assigns to staff that no doctype perm creates
 STAFF_ROLES = ("Housekeeping Supervisor", "Night Auditor", "F&B Manager",
@@ -141,7 +145,7 @@ def set_site_favicon():
 	ws = frappe.get_doc("Website Settings")
 	if ws.favicon:
 		return
-	ws.favicon = "/assets/kamra/kamra-mark.svg"
+	ws.favicon = HOTEL_MARK_URL
 	ws.flags.ignore_mandatory = True
 	ws.save(ignore_permissions=True)
 

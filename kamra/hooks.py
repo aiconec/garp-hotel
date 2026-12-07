@@ -1,5 +1,8 @@
 app_name = "kamra"
-app_title = "BizConnect.id Hotel"
+# The app title is the label of the desktop icon and the Apps screen tile, so
+# it is short: "Hotel". Inside the app the product name stays BizConnect.id
+# Hotel. Patch bizconnect.short_hotel_icon renames the icon on existing sites.
+app_title = "Hotel"
 # GARP Hotel: publisher and contact are Aiconec's, as on every GARP app. The
 # upstream copyright (HeyKoala) stays in license.txt and the file headers.
 app_publisher = "Aiconec"
@@ -12,7 +15,7 @@ app_email = "engineering@aiconec.com"
 app_license = "apache-2.0"
 
 # Branding shown in the Desk navbar, app switcher and marketplace listing.
-app_logo_url = "/assets/kamra/kamra-mark.svg"
+app_logo_url = "/assets/kamra/hotel-mark.svg"
 app_icon = "octicon octicon-home"
 app_color = "#6D28D9"
 
@@ -21,8 +24,9 @@ app_color = "#6D28D9"
 add_to_apps_screen = [
 	{
 		"name": "kamra",
-		"logo": "/assets/kamra/kamra-mark.svg",
-		"title": "BizConnect.id Hotel",
+		"logo": "/assets/kamra/hotel-mark.svg",
+		# short, like app_title: it is the tile label
+		"title": "Hotel",
 		"route": "/hotel",
 	}
 ]
