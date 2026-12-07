@@ -1,7 +1,7 @@
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { MoonStar } from "lucide-react"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { call, getCurrentProperty } from "../lib/api"
 import { listResource, type Row } from "../lib/resource"
 import { auditHistory, type RunRow } from "../lib/eod"
@@ -71,12 +71,15 @@ export default function Billing() {
   const { t, tn } = useT()
   const [folios, setFolios] = useState<Row[]>([])
   // reservation -> room number: the desk finds a bill by room, not folio id
-  const [roomOf, setRoomOf] = useState<Record<string, string>>({})
+  // null while loading, so "-" only ever means "no room on this stay"
+  const [roomOf, setRoomOf] = useState<Record<string, string> | null>(null)
+  const loadSeq = useRef(0)
   const [auditRuns, setAuditRuns] = useState<RunRow[]>([])
   const [owing, setOwing] = useState<GuestOwing[]>([])
   const navigate = useNavigate()
 
   const load = useCallback(() => {
+    const seq = ++loadSeq.current
     listResource("Folio", {
       fields: [
         "name", "guest_name", "reservation", "status", "invoice_number",
@@ -88,7 +91,10 @@ export default function Billing() {
       setFolios(rows)
       // the room column is a lookup aid: if it fails, the list still works
       // and the column shows "-"
-      roomNumbers(rows).then(setRoomOf).catch(() => setRoomOf({}))
+      setRoomOf(null)
+      roomNumbers(rows)
+        .catch(() => ({}))
+        .then((map) => { if (seq === loadSeq.current) setRoomOf(map) })
     })
     // departed guests who still owe: the desk chases these, not credit control
     call<GuestOwing[]>("kamra.receivables.guests_owing", { property: getCurrentProperty() })
@@ -235,7 +241,14 @@ export default function Billing() {
                     onClick={() => navigate(`/billing/${encodeURIComponent(f.name)}`)}
                   >
                     <td className="whitespace-nowrap py-2.5 pr-4 font-semibold">
-                      {roomOf[String(f.reservation ?? "")] ?? "-"}
+                      <Link
+                        to={`/billing/${encodeURIComponent(f.name)}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded hover:underline focus-visible:outline-2 focus-visible:outline-brand-600"
+                        title={f.name}
+                      >
+                        {roomOf ? (roomOf[String(f.reservation ?? "")] ?? "-") : "…"}
+                      </Link>
                     </td>
                     <td className="whitespace-nowrap py-2.5 pr-4 font-medium">{String(f.guest_name ?? "-")}</td>
                     <td className="whitespace-nowrap py-2.5 pr-4">

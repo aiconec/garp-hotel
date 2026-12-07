@@ -728,10 +728,27 @@ export default function CheckOutDialog(props: {
       disabledReason = t("Open your till above to issue the invoice.")
   }
 
+  // The shortcut never passes a decision the desk must make by hand: the
+  // company-bill confirmation, a credit override, or a late check-out fee
+  // still to post. The server re-checks everything at check-out.
   const canSkipToCheckout = Boolean(
     ctx?.actions.can_checkout && ctx.actions.can_check_out_role && !checkedOut &&
-    current !== "confirm" && current !== "invoice" && !earlyProblems.length,
+    current !== "confirm" && current !== "invoice" && !earlyProblems.length &&
+    (!need.company || companyOk) && !creditBlocked &&
+    !(need.late && !ctx.late_checkout?.already_charged),
   )
+  function skipToCheckout() {
+    // optional steps passed over show as skipped, not as work still to do
+    const before = flow.visible.map((s) => s.key)
+    const passed = before.slice(0, before.indexOf("confirm"))
+    setSkipped((s) => ({
+      ...s,
+      ...Object.fromEntries(steps
+        .filter((st) => passed.includes(st.key) && st.optional && !st.status)
+        .map((st) => [st.key, true])),
+    }))
+    flow.goTo("confirm")
+  }
 
   const footer = (
     <StepFlowFooter
@@ -741,7 +758,7 @@ export default function CheckOutDialog(props: {
           {/* bill settled and nothing blocking: a regular departure goes
               straight to the last step; the server still checks it */}
           {canSkipToCheckout && (
-            <Button variant="outline" disabled={busy} onClick={() => flow.goTo("confirm")}>
+            <Button variant="outline" disabled={busy} onClick={skipToCheckout}>
               {t("Skip to check-out")}
             </Button>
           )}

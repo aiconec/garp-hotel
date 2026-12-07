@@ -943,7 +943,7 @@ export default function AppShell() {
           <AppSwitcher apps={apps} current={currentApp ?? apps[0]} className={rail.hide} />
           {properties.length > 1 ? (
             <select
-              className="min-w-[4.5rem] max-w-[40vw] flex-1 truncate rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm font-medium focus:outline-2 focus:outline-brand-600 sm:max-w-[15rem] sm:flex-none xl:max-w-[18rem]"
+              className="min-w-[4.5rem] max-w-[40vw] grow-[3] truncate rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm font-medium focus:outline-2 focus:outline-brand-600 sm:max-w-[15rem] sm:flex-none xl:max-w-[18rem]"
               value={property}
               onChange={(e) => switchProperty(e.target.value)}
               data-tour="property"
