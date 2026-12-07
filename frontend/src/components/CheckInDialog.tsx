@@ -689,7 +689,7 @@ export default function CheckInDialog(props: {
                 {t("Close")}
               </Button>
               {!isConfirm && roomReady && (
-                <Button variant="ghost" disabled={busy} onClick={() => nav.goTo("confirm")}>
+                <Button variant="outline" disabled={busy} onClick={() => nav.goTo("confirm")}>
                   {t("Skip to check-in")}
                 </Button>
               )}

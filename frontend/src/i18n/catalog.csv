@@ -6259,6 +6259,7 @@ Site URL slug (/stay/… for all listings here),Site URL slug (/stay/… for all
 Skip,Skip,تخطي,Saltar,Pular,跳过,components/AgentGuide.tsx; components/StepFlow.tsx; screens/Assistant.tsx,,translated
 Skip the paperwork at the desk - just show your ID on arrival and pick up the key. See you soon!,Skip the paperwork at the desk - just show your ID on arrival and pick up the key. See you soon!,لا حاجة للأوراق عند الاستقبال - فقط أظهر هويتك عند الوصول واستلم المفتاح. نراك قريبًا!,Evita el papeleo en recepción: solo muestra tu documento de identidad al llegar y recoge la llave. ¡Te esperamos!,Evite a papelada na recepção - basta mostrar sua identidade na chegada e pegar a chave. Vejo você em breve!,免去前台填表 - 到店出示证件即可取卡。期待与你相见！,screens/PublicCheckin.tsx,,translated
 Skip to check-in,Skip to check-in,الانتقال إلى تسجيل الوصول,Ir al registro de entrada,Pular para check-in,跳至入住,components/CheckInDialog.tsx,,translated
+Skip to check-out,Skip to check-out,الانتقال إلى تسجيل المغادرة,Ir al registro de salida,Pular para check-out,跳至退房,components/CheckOutDialog.tsx,,translated
 skipped,skipped,تم التخطي,omitido,ignorado,已跳过,components/StepFlow.tsx,,translated
 Skipped,Skipped,تم التخطي,Omitido,Ignorado,已跳过,,,translated
 Skipped by {who} at {when},Skipped by {who} at {when},تخطاها {who} في {when},"Omitido por {who}, {when}",Ignorado por {who} em {when},由 {who} 于 {when} 跳过,components/CheckInDialog.tsx,who when,translated

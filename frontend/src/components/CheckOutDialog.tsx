@@ -728,9 +728,25 @@ export default function CheckOutDialog(props: {
       disabledReason = t("Open your till above to issue the invoice.")
   }
 
+  const canSkipToCheckout = Boolean(
+    ctx?.actions.can_checkout && ctx.actions.can_check_out_role && !checkedOut &&
+    current !== "confirm" && current !== "invoice" && !earlyProblems.length,
+  )
+
   const footer = (
     <StepFlowFooter
-      start={<Button variant="outline" onClick={close}>{checkedOut ? t("Close") : t("Cancel")}</Button>}
+      start={
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={close}>{checkedOut ? t("Close") : t("Cancel")}</Button>
+          {/* bill settled and nothing blocking: a regular departure goes
+              straight to the last step; the server still checks it */}
+          {canSkipToCheckout && (
+            <Button variant="outline" disabled={busy} onClick={() => flow.goTo("confirm")}>
+              {t("Skip to check-out")}
+            </Button>
+          )}
+        </div>
+      }
       error={error}
       busy={busy || !ctx}
       onBack={!flow.isFirst && !(checkedOut && current === "invoice") ? flow.back : undefined}
